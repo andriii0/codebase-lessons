@@ -1,0 +1,346 @@
+{
+  "source": {
+    "repository": "sue-ai-infra",
+    "commit": "2de345663a9310e5c17af21deaa3b4403afa1912",
+    "path": "benchmark/gpu/evidence.py"
+  },
+  "argument_types": {
+    "operating_points.targets": "LatencyTargets(**targets)"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "function": "operating_points",
+      "kwargs": {
+        "levels": [
+          {
+            "concurrency": 11,
+            "repeat": 1,
+            "requests": {
+              "successful": 29,
+              "errored": 1
+            },
+            "ttft_ms": {
+              "p95": 400
+            },
+            "itl_ms": {
+              "p95": 34
+            }
+          },
+          {
+            "concurrency": 5,
+            "repeat": 1,
+            "requests": {
+              "successful": 31,
+              "errored": 0
+            },
+            "ttft_ms": {
+              "p95": 290
+            },
+            "itl_ms": {
+              "p95": 31
+            }
+          },
+          {
+            "concurrency": 14,
+            "repeat": 1,
+            "requests": {"successful": 47, "errored": 3},
+            "ttft_ms": {"p95": 321},
+            "itl_ms": {"p95": 33}
+          }
+        ],
+        "targets": {
+          "ttft_p95_ms": 375,
+          "tpot_p95_ms": 38,
+          "max_error_rate": 0.05
+        }
+      }
+    },
+    {
+      "id": "C02",
+      "function": "capacity",
+      "kwargs": {
+        "points": [
+          {
+            "concurrency": 5,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          },
+          {
+            "concurrency": 9,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          },
+          {
+            "concurrency": 15,
+            "meets_targets": false,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          },
+          {
+            "concurrency": 19,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          }
+        ],
+        "max_parallel": 22
+      }
+    },
+    {
+      "id": "C03",
+      "function": "_gpu_cost_basis",
+      "kwargs": {
+        "target": {
+          "hardware": {
+            "hourly_price": {
+              "usd_per_hour": "3.759",
+              "source": "catalog"
+            }
+          }
+        },
+        "cap": {
+          "output_tokens_per_second": 83.1479,
+          "requests_per_second": 0.87438
+        }
+      }
+    },
+    {
+      "id": "C04",
+      "function": "capacity",
+      "kwargs": {
+        "points": [
+          {
+            "concurrency": 7,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          },
+          {
+            "concurrency": 13,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          }
+        ],
+        "max_parallel": 13
+      }
+    },
+    {
+      "id": "C05",
+      "function": "operating_points",
+      "kwargs": {
+        "levels": [
+          {
+            "concurrency": 17,
+            "repeat": 1,
+            "requests": {
+              "successful": 23,
+              "errored": 0
+            },
+            "ttft_ms": {
+              "p95": 242
+            }
+          },
+          {
+            "concurrency": 12,
+            "repeat": 1,
+            "requests": {"successful": 0, "errored": 1},
+            "ttft_ms": {},
+            "itl_ms": {}
+          },
+          {
+            "concurrency": 12,
+            "repeat": 2,
+            "requests": {"successful": 49, "errored": 0},
+            "ttft_ms": {"p95": 277},
+            "itl_ms": {"p95": 28}
+          }
+        ],
+        "targets": {
+          "ttft_p95_ms": 375,
+          "tpot_p95_ms": 38,
+          "max_error_rate": 0.05
+        }
+      }
+    },
+    {
+      "id": "C06",
+      "function": "_gpu_cost_basis",
+      "kwargs": {
+        "target": {
+          "hardware": {
+            "hourly_price": {
+              "usd_per_hour": "4.25"
+            }
+          }
+        },
+        "cap": {
+          "output_tokens_per_second": 51.7,
+          "requests_per_second": 0
+        }
+      }
+    },
+    {
+      "id": "C07",
+      "function": "operating_points",
+      "kwargs": {
+        "levels": [
+          {
+            "concurrency": 9,
+            "repeat": 1,
+            "requests": {
+              "successful": 19,
+              "errored": 1
+            },
+            "ttft_ms": {
+              "p95": 375
+            },
+            "itl_ms": {
+              "p95": 38
+            }
+          }
+        ],
+        "targets": {
+          "ttft_p95_ms": 375,
+          "tpot_p95_ms": 38,
+          "max_error_rate": 0.05
+        }
+      }
+    },
+    {
+      "id": "C08",
+      "function": "capacity",
+      "kwargs": {
+        "points": [],
+        "max_parallel": 21
+      }
+    },
+    {
+      "id": "C09",
+      "function": "_gpu_cost_basis",
+      "kwargs": {
+        "target": {
+          "hardware": {
+            "hourly_price": {}
+          }
+        },
+        "cap": {
+          "output_tokens_per_second": 142.5,
+          "requests_per_second": 1.9
+        }
+      }
+    },
+    {
+      "id": "C10",
+      "function": "operating_points",
+      "kwargs": {
+        "levels": [
+          {
+            "concurrency": 15,
+            "repeat": 1,
+            "requests": {
+              "successful": 24,
+              "errored": 0
+            },
+            "ttft_ms": {
+              "p95": 310
+            },
+            "itl_ms": {
+              "p95": 27
+            }
+          },
+          {
+            "concurrency": 15,
+            "repeat": 2,
+            "requests": {
+              "successful": 26,
+              "errored": 0
+            },
+            "ttft_ms": {
+              "p95": 340
+            },
+            "itl_ms": {
+              "p95": 43
+            }
+          },
+          {
+            "concurrency": 15,
+            "repeat": 3,
+            "requests": {
+              "successful": 28,
+              "errored": 0
+            },
+            "ttft_ms": {
+              "p95": 550
+            },
+            "itl_ms": {
+              "p95": 33
+            }
+          }
+        ],
+        "targets": {
+          "ttft_p95_ms": 375,
+          "tpot_p95_ms": 38,
+          "max_error_rate": 0.05
+        }
+      }
+    },
+    {
+      "id": "C11",
+      "function": "_gpu_cost_basis",
+      "kwargs": {
+        "target": {
+          "hardware": {
+            "hourly_price": {
+              "usd_per_hour": "0.00"
+            }
+          }
+        },
+        "cap": {
+          "output_tokens_per_second": 24.125,
+          "requests_per_second": 1.375
+        }
+      }
+    },
+    {
+      "id": "C12",
+      "function": "capacity",
+      "kwargs": {
+        "points": [
+          {
+            "concurrency": 7,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          },
+          {
+            "concurrency": 13,
+            "meets_targets": true,
+            "requests_per_second": null,
+            "output_tokens_per_second": null,
+            "ttft_p95_ms": null,
+            "tpot_p95_ms": null
+          }
+        ],
+        "max_parallel": 19
+      }
+    }
+  ]
+}

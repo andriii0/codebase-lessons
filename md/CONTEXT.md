@@ -40,7 +40,7 @@ The pilot target is **SUE AI Infra — Benchmarking 2.0** at Git revision `2de34
 
 ### Held-out reference cases
 
-Before generating lesson scripts, freeze 12 held-out scoring cases (4 per pilot topic): an ordinary input, a boundary case, a missing/empty input supported by the function, and a plausible wrong interpretation. Record inputs, applicable fields and expected outputs directly from the pinned SUE code, and keep all 12 cases strictly outside generator prompts and example content:
+Freeze 12 held-out scoring cases after the script prototype and before the reconstruction benchmark. Each pilot topic needs four cases covering ordinary input, a boundary, a supported missing or empty input, and a plausible wrong interpretation. Derive expected fields and values from the pinned SUE code. Keep the cases outside generator prompts and example content.
 
 - **Capacity:** pair two cases where all tested levels pass — one where the highest level equals the configured server limit (reason = server limit) and one where the server limit is higher (same concurrency, flagged as a lower bound). Score concurrency, reason and lower-bound flag together.
 - **Level assessment:** score pass/fail per supplied level.

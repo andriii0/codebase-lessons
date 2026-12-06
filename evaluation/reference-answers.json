@@ -1,0 +1,155 @@
+{
+  "scoring": {
+    "operating_points": "Compare ordered concurrency and meets_targets pairs.",
+    "capacity": "Compare null or the three projected fields together.",
+    "_gpu_cost_basis": "Score availability, presence of usd_per_hour and at_capacity, and the four numeric at_capacity fields. Compare decimal values at the recorded precision: whole output tokens/hour, tenths of a request/hour and four decimals for unit costs. Other fields are reference context."
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "category": "ordinary",
+      "expected": [
+        {
+          "concurrency": 5,
+          "meets_targets": true
+        },
+        {
+          "concurrency": 11,
+          "meets_targets": false
+        },
+        {
+          "concurrency": 14,
+          "meets_targets": false
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "category": "ordinary",
+      "expected": {
+        "concurrency": 9,
+        "limited_by": "latency targets or errors at the next tested level",
+        "lower_bound": false
+      }
+    },
+    {
+      "id": "C03",
+      "category": "ordinary",
+      "expected": {
+        "kind": "gpu-hourly",
+        "available": true,
+        "currency": "USD",
+        "usd_per_hour": "3.759",
+        "source": "catalog",
+        "retrieved_at": null,
+        "excludes": null,
+        "at_capacity": {
+          "output_tokens_per_hour": "299332",
+          "requests_per_hour": "3147.8",
+          "usd_per_million_output_tokens": "12.5579",
+          "usd_per_1000_requests": "1.1942",
+          "formula": "usd_per_hour / (rate per second x 3600), at 100 % utilization of the capacity level"
+        }
+      }
+    },
+    {
+      "id": "C04",
+      "category": "boundary",
+      "expected": {
+        "concurrency": 13,
+        "limited_by": "the model server's maximum parallel requests",
+        "lower_bound": false
+      }
+    },
+    {
+      "id": "C05",
+      "category": "missing_or_empty",
+      "expected": [
+        {
+          "concurrency": 12,
+          "meets_targets": false
+        },
+        {
+          "concurrency": 17,
+          "meets_targets": false
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "category": "plausible_wrong_interpretation",
+      "expected": {
+        "kind": "gpu-hourly",
+        "available": true,
+        "currency": "USD",
+        "usd_per_hour": "4.25",
+        "source": null,
+        "retrieved_at": null,
+        "excludes": null
+      }
+    },
+    {
+      "id": "C07",
+      "category": "boundary",
+      "expected": [
+        {
+          "concurrency": 9,
+          "meets_targets": true
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "category": "missing_or_empty",
+      "expected": null
+    },
+    {
+      "id": "C09",
+      "category": "missing_or_empty",
+      "expected": {
+        "kind": "gpu-hourly",
+        "available": false,
+        "reason": "No hourly price was detected."
+      }
+    },
+    {
+      "id": "C10",
+      "category": "plausible_wrong_interpretation",
+      "expected": [
+        {
+          "concurrency": 15,
+          "meets_targets": true
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "category": "boundary",
+      "expected": {
+        "kind": "gpu-hourly",
+        "available": true,
+        "currency": "USD",
+        "usd_per_hour": "0.00",
+        "source": null,
+        "retrieved_at": null,
+        "excludes": null,
+        "at_capacity": {
+          "output_tokens_per_hour": "86850",
+          "requests_per_hour": "4950.0",
+          "usd_per_million_output_tokens": "0.0000",
+          "usd_per_1000_requests": "0.0000",
+          "formula": "usd_per_hour / (rate per second x 3600), at 100 % utilization of the capacity level"
+        }
+      }
+    },
+    {
+      "id": "C12",
+      "category": "plausible_wrong_interpretation",
+      "expected": {
+        "concurrency": 13,
+        "limited_by": "the highest tested level; capacity may be higher",
+        "lower_bound": true
+      }
+    }
+  ]
+}
