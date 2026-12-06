@@ -2,6 +2,12 @@
 
 Dated record of key technical and design decisions for Codebase Lessons. For current component boundaries, see [ROADMAP.md](ROADMAP.md). For current implementation status, see [STATUS.md](STATUS.md).
 
+## Self-contained LessonScript schema and prototype-first sequencing - 2026-12-06
+
+`LessonScript` embeds the referenced `Claim` records (with their verified `Excerpt`s) copied from the input `CodeAnalysis`, assigns stable scene (`S1`...) and clarification topic (`T1`...) IDs, restricts `visual_type` to the three reusable compositions (`code_trace`, `step_table`, `formula`), and validates on reload that every `claim_id` across scenes, `worked_example` and `clarification_topics` resolves locally.
+
+Keeping `lesson-script.json` self-contained lets downstream publishing, HTTP API routes and the desktop feed serve and validate a lesson without re-joining `code-analysis.json`, while flat `list[str]` fields in `LessonScriptDraft` preserve strict `json_schema` compatibility across OpenAI-compatible servers. The capacity pilot exercises the script writer on a reviewed analysis. The separate 12-case set in `evaluation/` is reserved for reconstruction scoring in Milestone 4c.
+
 ## Keep provider configuration out of source and README - 2026-12-06
 
 `codebase-lessons analyze-code` requires `--base-url` / `OPENAI_BASE_URL` and `--model` / `OPENAI_MODEL`, with optional `OPENAI_API_KEY` (for servers requiring authentication). Hardcoded gateway URLs, default model IDs and provider-specific key variable names were removed from `cli.py`, tests and `README.md`.
@@ -41,6 +47,6 @@ Voice synthesis, timing alignment and animation add high iteration cost and hide
 
 ## Strip unsupported JSON Schema keywords on the wire while enforcing locally - 2026-12-06
 
-`OpenAIClient` strips `minLength`, `minimum` and `minItems` from the strict `json_schema` payload sent to OpenAI-compatible providers (`_transport_schema`), then relies on strict Pydantic v2 models (`extra="forbid"`, `strict=True`) to enforce all value and range constraints locally on reload and after model responses.
+`_transport_schema` removes string length bounds (`minLength`, `maxLength`), numeric bounds (`minimum`, `maximum`) and array size bounds (`minItems`, `maxItems`) from the schema sent to the provider. The Pydantic models enforce those bounds when parsing responses and loading saved files.
 
 This keeps compatibility with strict structured-output servers that reject numeric/length schema constraints without weakening local validation.
