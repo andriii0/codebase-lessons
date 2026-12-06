@@ -2,9 +2,9 @@
 
 import json
 from dataclasses import dataclass, field
-from http.client import HTTPException
+from http.client import HTTPException, responses
 from typing import Protocol
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -23,7 +23,7 @@ class _NoRedirect(HTTPRedirectHandler):
 def _transport_schema(schema: dict) -> dict:
     """Keep local value constraints out of the provider's strict schema."""
     result = schema.copy()
-    for key in ("minLength", "minimum", "minItems"):
+    for key in ("minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems"):
         result.pop(key, None)
     for key in ("properties", "$defs"):
         if key in schema:
@@ -35,6 +35,27 @@ def _transport_schema(schema: dict) -> dict:
         if key in schema:
             result[key] = [_transport_schema(child) for child in schema[key]]
     return result
+
+
+def _diagnostic(message: str, api_key: str | None) -> str:
+    if api_key:
+        message = message.replace(api_key, "[redacted]")
+    return " ".join(message.split())[:300]
+
+
+def _http_error_detail(exc: HTTPError, api_key: str | None) -> str:
+    try:
+        payload = json.loads(exc.read(4096))
+    except (HTTPException, OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return ""
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict):
+            error = error.get("message")
+        for detail in (error, payload.get("message"), payload.get("detail")):
+            if isinstance(detail, str) and detail.strip():
+                return _diagnostic(detail, api_key)
+    return ""
 
 
 @dataclass
@@ -68,16 +89,25 @@ class OpenAIClient:
             with build_opener(_NoRedirect()).open(request, timeout=180) as response:
                 data = json.load(response)
         except HTTPError as exc:
-            raise ValueError(f"Model server returned HTTP {exc.code} ({exc.reason}).") from exc
-        except (HTTPException, URLError, OSError) as exc:
-            raise ValueError(f"Could not reach the model server: {exc}") from exc
+            detail = _http_error_detail(exc, self.api_key)
+            reason = responses.get(exc.code, "Unknown status")
+            suffix = f": {detail}" if detail else "."
+            raise ValueError(f"Model server returned HTTP {exc.code} ({reason}){suffix}") from None
+        except (HTTPException, OSError) as exc:
+            raise ValueError(f"Could not reach the model server: {_diagnostic(str(exc), self.api_key)}") from None
         try:
             choice = data["choices"][0]
-            if choice.get("finish_reason") != "stop":
-                raise ValueError(f"Model response incomplete: {choice.get('finish_reason')}")
-            content = choice["message"]["content"]
+            finish_reason = choice.get("finish_reason")
+            if finish_reason != "stop":
+                reason = _diagnostic(finish_reason, self.api_key) if isinstance(finish_reason, str) else "unknown"
+                raise ValueError(f"Model response incomplete: {reason}")
+            message = choice["message"]
+            content = message.get("content")
+            refusal = message.get("refusal")
         except (KeyError, IndexError, TypeError, AttributeError) as exc:
             raise ValueError("Invalid Chat Completions response.") from exc
+        if isinstance(refusal, str) and refusal.strip():
+            raise ValueError(f"Model refused the request: {_diagnostic(refusal, self.api_key)}")
         if not isinstance(content, str) or not content.strip():
             raise ValueError("Model returned no answer.")
         return content
