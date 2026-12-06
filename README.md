@@ -1,0 +1,54 @@
+# Codebase Lessons
+
+Codebase Lessons turns selected files from a pinned Git commit into short, adaptive, TikTok-style lessons. Built for short attention spans. Instead of slogging through dense docs or raw source files, you scroll through a feed of bite-sized, source-backed explainers and tap for quick clarifications when something doesn't click.
+
+The project is being built in stages, starting with `analyze-code`: a CLI that answers a question about specific files and attaches verified line-level excerpts to every claim.
+
+## Documentation
+
+Project documents live in [`md/`](md/):
+
+- [Context](md/CONTEXT.md) — product design, pilot scope, narration direction and evaluation methodology.
+- [Roadmap](md/ROADMAP.md) — technical milestones, package layout and component boundaries.
+- [Status](md/STATUS.md) — current implementation state, verified checks and known gaps.
+- [Decisions](md/DECISIONS.md) — dated architecture and design decisions.
+
+Repository rules for coding agents are in [`AGENTS.md`](AGENTS.md).
+
+## Setup
+
+Requires Git and Python 3.12 or later.
+
+```bash
+python -m venv .venv
+# Activate the virtual environment, then install the package and test dependencies:
+python -m pip install -e ".[test]"
+```
+
+## Usage
+
+Configure any OpenAI-compatible Chat Completions endpoint through environment variables (or pass `--base-url` and `--model` on the command line):
+
+- `OPENAI_BASE_URL` — API base URL (for example, `https://api.openai.com/v1` or a local server)
+- `OPENAI_MODEL` — model identifier
+- `OPENAI_API_KEY` — API key (optional for local servers that do not require auth)
+
+Run `analyze-code` against a local Git repository and a full commit ID:
+
+```bash
+codebase-lessons analyze-code \
+  --repo /path/to/repo \
+  --revision <full-commit-sha> \
+  --question "How does X work?" \
+  --files src/module.py
+```
+
+The command reads directly from Git's object database (ignoring uncommitted changes), validates every citation range against the pinned files, and writes the result to `code-analysis.json` (override with `--output`). Run `codebase-lessons analyze-code --help` for all options.
+
+## Tests
+
+```bash
+pytest
+```
+
+The test suite runs deterministically against temporary Git repositories and a local mock HTTP server without calling external APIs.
