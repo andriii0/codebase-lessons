@@ -6,4 +6,5 @@ __pycache__/
 /build/
 /dist/
 /code-analysis.json
+/lesson-script.json
 .env

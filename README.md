@@ -2,7 +2,7 @@
 
 Codebase Lessons turns selected files from a pinned Git commit into short, adaptive, TikTok-style lessons. Built for short attention spans. Instead of slogging through dense docs or raw source files, you scroll through a feed of bite-sized, source-backed explainers and tap for quick clarifications when something doesn't click.
 
-The project is being built in stages, starting with `analyze-code`: a CLI that answers a question about specific files and attaches verified line-level excerpts to every claim.
+The CLI has two commands. `analyze-code` answers a question and attaches excerpts from the selected Git revision. `write-lesson-script` turns a reviewed analysis into scenes, a worked example and clarification topics.
 
 ## Documentation
 
@@ -43,7 +43,17 @@ codebase-lessons analyze-code \
   --files src/module.py
 ```
 
-The command reads directly from Git's object database (ignoring uncommitted changes), validates every citation range against the pinned files, and writes the result to `code-analysis.json` (override with `--output`). Run `codebase-lessons analyze-code --help` for all options.
+The command reads directly from Git's object database (ignoring uncommitted changes), validates every citation range against the pinned files, and writes the result to `code-analysis.json` (override with `--output`).
+
+Turn a reviewed analysis into a structured lesson script (`lesson-script.json`):
+
+```bash
+codebase-lessons write-lesson-script --analysis code-analysis.json
+```
+
+The CLI checks citation ranges during analysis and claim references during script generation. Before publishing a lesson, compare its explanation with the excerpts and run or trace the worked example on the pinned source.
+
+Run `codebase-lessons <command> --help` for all options.
 
 ## Tests
 
