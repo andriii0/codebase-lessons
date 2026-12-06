@@ -1,4 +1,8 @@
+import json
 import subprocess
+from collections import deque
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 import pytest
 
@@ -24,3 +28,29 @@ def snapshot_repo(tmp_path):
     revision = git("rev-parse", "HEAD")
     (repo / "paint.py").write_text("value = 'red'\n", encoding="utf-8")
     return repo, revision
+
+
+@pytest.fixture
+def model_server(monkeypatch):
+    replies = deque()
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, self.headers.get("Authorization"), body))
+            message = {"content": json.dumps(replies.popleft())}
+            response = {"choices": [{"finish_reason": "stop", "message": message}]}
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(response).encode())
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        monkeypatch.setenv("OPENAI_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield replies, requests
+        finally:
+            server.shutdown()
+            thread.join()

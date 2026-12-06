@@ -1,6 +1,4 @@
 import json
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from threading import Thread
 
 import pytest
 
@@ -87,41 +85,22 @@ def test_invalid_destination_fails_before_generation(tmp_path, monkeypatch, dest
     assert list(tmp_path.iterdir()) == [tmp_path / "existing-directory"]
 
 
-def test_cli_through_compatible_server(snapshot_repo, tmp_path, monkeypatch):
+def test_cli_through_compatible_server(snapshot_repo, tmp_path, monkeypatch, model_server):
     repo, rev = snapshot_repo
     output = tmp_path / "answer.json"
-    requests = []
-    replies = iter([answer(), answer(5, 6)])
+    replies, requests = model_server
+    replies.extend([answer(), answer(5, 6)])
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append((self.path, self.headers.get("Authorization"), body))
-            response = {"choices": [{"finish_reason": "stop", "message": {
-                "content": json.dumps(next(replies))
-            }}]}
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(json.dumps(response).encode())
-
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
-        thread = Thread(target=server.serve_forever)
-        thread.start()
-        monkeypatch.setenv("OPENAI_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
-        monkeypatch.setenv("OPENAI_MODEL", "swatches")
-        monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
-        args = ["analyze-code", "--repo", str(repo), "--revision", rev, "--files", "paint.py",
-                "--question", "Which swatch?", "--output", str(output)]
-        try:
-            assert main(args) == 0
-            saved = output.read_bytes()
-            before_failure = set(output.parent.iterdir())
-            assert main([*args, "--response-format", "json_object"]) == 1
-            assert output.read_bytes() == saved
-            assert set(output.parent.iterdir()) == before_failure
-        finally:
-            server.shutdown()
-            thread.join()
+    monkeypatch.setenv("OPENAI_MODEL", "swatches")
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
+    args = ["analyze-code", "--repo", str(repo), "--revision", rev, "--files", "paint.py",
+            "--question", "Which swatch?", "--output", str(output)]
+    assert main(args) == 0
+    saved = output.read_bytes()
+    before_failure = set(output.parent.iterdir())
+    assert main([*args, "--response-format", "json_object"]) == 1
+    assert output.read_bytes() == saved
+    assert set(output.parent.iterdir()) == before_failure
 
     path, auth, body = requests[0]
     assert (path, auth, body["model"]) == ("/v1/chat/completions", "Bearer fixture-key", "swatches")
