@@ -25,7 +25,11 @@ values. Make no uncited assertions. Put unanswered points in open_questions as
 questions. Use an empty array when there are no claims or no open questions.
 
 Cite the executable lines that establish each claim. Keep line numbers in
-citations only. Prefer a single claim if it fully answers the question.
+citations only. Use one claim for a direct lookup. For a multi-step behavior,
+give each independently explainable rule its own claim and cite the lines
+that implement that rule. A rule can span several excerpts. If the behavior
+depends on preparation by a caller, state that condition in the claim itself.
+Describe what the function does with the input it actually receives.
 """
 
 
@@ -43,15 +47,12 @@ def build_messages(question: str, sources: dict[str, list[str]]) -> list[dict[st
     ]
     user_content = json.dumps(
         {"sources": selected_sources, "question": question,
-         "task": "For a factual lookup, give only the value and its evidence. "
-                 "For a decision procedure, give the steps in data-flow order. Start with "
-                 "the producer of the decision's inputs: name the function, describe its "
-                 "ordering rule if any, and cite the lines implementing it. Next, name "
-                 "the consumer, describe its actual traversal and stopping rule, and cite "
-                 "that code. If a candidate must be found before termination, explain both "
-                 "empty input and a failure on the first item even if a later item would pass. "
-                 "Cite initialization, exit and return together for that case. "
-                 "Skip any step unrelated to the question."},
+         "task": "For a direct factual lookup, state only the value and its evidence. "
+                 "When explaining behavior, selection or computation, trace the relevant "
+                 "execution in data-flow order: name the functions or symbols involved, "
+                 "describe any ordering, filtering, branching, stopping or empty-input rules "
+                 "they implement, and attribute each rule to the function whose code "
+                 "implements it. Skip code unrelated to the question."},
         ensure_ascii=False, separators=(",", ":"),
     )
     return [
