@@ -1,5 +1,6 @@
 import argparse
 import os
+import sqlite3
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -7,6 +8,7 @@ from tempfile import NamedTemporaryFile
 
 from .code_analysis import analyze_code
 from .code_analysis.models import CodeAnalysis
+from .course_publishing import build_course
 from .lesson_scripts import write_lesson_script
 from .model_client import OpenAIClient
 
@@ -81,9 +83,40 @@ def main(argv: list[str] | None = None) -> int:
     _add_provider_args(write_script)
     write_script.add_argument("--output", type=Path, default=Path("lesson-script.json"))
 
+    build = commands.add_parser("build-course", help="Build and publish a course from a JSON config")
+    build.add_argument("config", type=Path)
+    build.add_argument("--output", type=Path, default=Path("build/course"))
+    _add_provider_args(build)
+
+    serve = commands.add_parser("serve-course", help="Serve a published course and reader progress")
+    serve.add_argument("course_dir", type=Path)
+    serve.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
-    subparser = analyze if args.command == "analyze-code" else write_script
+    if args.command == "serve-course":
+        import uvicorn
+        from .api import create_app
+
+        if not 0 < args.port < 65536:
+            serve.error("Port must be between 1 and 65535.")
+        try:
+            uvicorn.run(create_app(args.course_dir), host="127.0.0.1", port=args.port)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(f"serve-course: {exc}", file=sys.stderr)
+            return 1
+        return 0
+
+    subparser = commands.choices[args.command]
     client = _build_client(subparser, args)
+    if args.command == "build-course":
+        client.max_attempts = 3
+        try:
+            manifest = build_course(args.config, args.output, client)
+        except (ValueError, OSError) as exc:
+            print(f"build-course: {exc}", file=sys.stderr)
+            return 1
+        print(f"Published {len(manifest.lessons)} lessons to {args.output} ({manifest.build})")
+        return 0
 
     if args.command == "analyze-code":
         return _write_json_atomic(
