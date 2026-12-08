@@ -15,6 +15,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 import pytest
 
 from codebase_lessons.cli import main
+from codebase_lessons.course_config_cli import main as create_config
 from codebase_lessons.course_publishing import CourseConfig, build_course, load_manifest
 from codebase_lessons.learner_feed import ReaderStore
 from codebase_lessons.model_client import OpenAIClient
@@ -62,6 +63,47 @@ def serve(root):
         if process.poll() is None:
             process.terminate()
         process.communicate(timeout=10)
+
+
+def test_interactive_config_builds_course(snapshot_repo, tmp_path, model_server, monkeypatch):
+    repo, revision = snapshot_repo
+    config_path = tmp_path / "course specs" / "course.json"
+    answers = iter([
+        "Colours", "What value is saved?", "missing.py", "paint.py", "odd[1].txt", "", "",
+        "Where does it come from?", "paint.py", "", "Find the source", "",
+    ])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    subprocess.run(["git", "-C", str(repo), "tag", "pilot"], check=True)
+    assert create_config(["--repo", str(repo), "--revision", "pilot", "--output", str(config_path)]) == 0
+    config = CourseConfig.model_validate_json(config_path.read_bytes())
+    assert config.revision == revision
+    assert (config_path.parent / config.repo).resolve() == repo
+    first, second = config.lessons
+    assert first.files == ["paint.py", "odd[1].txt"] and first.objective is None
+    assert second.objective == "Find the source"
+
+    replies, requests = model_server
+    assert not requests
+    for spec in config.lessons:
+        replies.extend(model_replies(spec.id))
+    root = tmp_path / "built"
+    assert main(["build-course", str(config_path), "--model", "test", "--output", str(root)]) == 0
+    assert [entry.id for entry in load_manifest(root).lessons] == ["lesson-1", "lesson-2"]
+
+
+def test_interactive_config_preserves_output_on_cancel_or_collision(snapshot_repo, tmp_path, monkeypatch):
+    repo, _ = snapshot_repo
+    monkeypatch.chdir(tmp_path)
+    prompt = Mock(side_effect=EOFError)
+    monkeypatch.setattr("builtins.input", prompt)
+    assert create_config(["--repo", str(repo)]) == 1
+    path = tmp_path / "course.json"
+    assert not path.exists()
+    path.write_text("original", encoding="utf-8")
+    prompt.reset_mock()
+    assert create_config(["--repo", str(repo)]) == 1
+    prompt.assert_not_called()
+    assert path.read_text(encoding="utf-8") == "original"
 
 
 def test_course_cli_publication_and_resume(snapshot_repo, tmp_path, model_server, monkeypatch):

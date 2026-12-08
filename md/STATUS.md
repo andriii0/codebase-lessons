@@ -19,7 +19,7 @@ See [ROADMAP.md](ROADMAP.md) for milestones and architecture, and [CONTEXT.md](C
 | Analysis models, prompt & orchestration | Strict Pydantic v2 contracts (`AnalysisDraft`, `CodeAnalysis`, `Claim`, `Citation`, `Excerpt`); general-purpose data-flow prompt; resolves citation ranges into exact excerpts and validates line counts, unique IDs and file membership | `src/codebase_lessons/code_analysis/` |
 | Lesson script models, prompt & orchestration | Strict Pydantic v2 contracts (`LessonScriptDraft`, `LessonScript`, `Scene`, `WorkedExample`, `ClarificationTopic`, `VisualType`); rejects claimless analyses, unknown claim IDs, duplicate cues/labels and invalid visual types; attaches referenced `Claim` records for self-contained reload validation | `src/codebase_lessons/lesson_scripts/` |
 | Test suite | Deterministic unit and local-HTTP CLI tests using temporary Git repositories and mock/fixed clients | `tests/` |
-| Publishing and feed | `build-course` publishes immutable lessons by replacing a manifest. `serve-course` serves the feed, lesson scripts and per-reader progress. | `course_publishing/`, `learner_feed/`, `api.py` |
+| Publishing and feed | `create-course-config` collects ordered lesson questions and validates their file selections at a pinned commit. `build-course` publishes immutable lessons by replacing a manifest. `serve-course` serves the feed, lesson scripts and per-reader progress. | `course_config_cli.py`, `course_publishing/`, `learner_feed/`, `api.py` |
 
 ## Verified checks
 

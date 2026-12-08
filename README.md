@@ -57,6 +57,14 @@ Run `codebase-lessons <command> --help` for all options.
 
 ### Publish and read a course
 
+To create a course interactively, run:
+
+```bash
+create-course-config --repo /path/to/repo --output course.json
+```
+
+Enter the title, then each lesson's question, source paths (one per line) and optional learning objective. Press Enter at the next question to save. The wizard assigns lesson IDs in order and pins the repository's current commit. Use `--revision` to choose another commit, branch or tag. Creating the config requires only local Git access. To generate the lessons, run `codebase-lessons build-course course.json` with the model configured.
+
 The [SUE pilot configuration](examples/sue-course.json) specifies the source revision, questions and lesson order. Its `repo` path is relative to the configuration file and assumes a sibling checkout named `sue-ai-infra`.
 
 ```bash

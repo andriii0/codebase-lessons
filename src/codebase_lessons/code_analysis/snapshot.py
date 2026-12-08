@@ -40,6 +40,10 @@ def _git(repo: Path, *args: str) -> bytes:
     return result.stdout
 
 
+def resolve_commit(repo: Path, revision: str) -> str:
+    return _git(repo, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}").decode("ascii").strip()
+
+
 def read_snapshot(repo: Path, revision: str, files: list[str]) -> dict[str, list[str]]:
     algorithm = _git(repo, "rev-parse", "--show-object-format").strip()
     size = {b"sha1": 40, b"sha256": 64}.get(algorithm)
