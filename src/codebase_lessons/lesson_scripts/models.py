@@ -38,8 +38,6 @@ class DraftClarificationTopic(Record):
 
 
 class LessonScriptDraft(Record):
-    """Model response shape. LessonScript checks cue and topic-label uniqueness."""
-
     title: Text
     scenes: list[DraftScene] = Field(min_length=1)
     worked_example: WorkedExample
