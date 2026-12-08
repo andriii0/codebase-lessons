@@ -6,6 +6,8 @@ from collections.abc import Callable
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from dotenv import dotenv_values
+
 from .code_analysis import analyze_code
 from .code_analysis.models import CodeAnalysis
 from .course_publishing import build_course
@@ -14,8 +16,8 @@ from .model_client import OpenAIClient
 
 
 def _add_provider_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--model", default=os.environ.get("OPENAI_MODEL"))
-    parser.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL"))
+    parser.add_argument("--model")
+    parser.add_argument("--base-url")
     parser.add_argument(
         "--response-format",
         choices=("json_schema", "json_object"),
@@ -25,14 +27,17 @@ def _add_provider_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _build_client(parser: argparse.ArgumentParser, args: argparse.Namespace) -> OpenAIClient:
-    if not args.base_url:
+    settings = {**dotenv_values(".env", encoding="utf-8-sig"), **os.environ}
+    base_url = args.base_url if args.base_url is not None else settings.get("OPENAI_BASE_URL")
+    model = args.model if args.model is not None else settings.get("OPENAI_MODEL")
+    if not base_url:
         parser.error("Set --base-url or OPENAI_BASE_URL.")
-    if not args.model:
+    if not model:
         parser.error("Set --model or OPENAI_MODEL.")
     return OpenAIClient(
-        args.base_url,
-        args.model,
-        os.environ.get("OPENAI_API_KEY"),
+        base_url,
+        model,
+        settings.get("OPENAI_API_KEY"),
         args.response_format,
     )
 

@@ -38,23 +38,30 @@ def test_unanswered_question_is_valid(snapshot_repo):
     assert result.claims == [] and result.open_questions == draft["open_questions"]
 
 
-def test_reads_provider_configuration_from_environment(snapshot_repo, tmp_path, monkeypatch):
+@pytest.mark.parametrize("source", ["file", "env", "flag"])
+def test_provider_settings_precedence(snapshot_repo, tmp_path, monkeypatch, source):
     repo, rev = snapshot_repo
-    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
-    monkeypatch.setenv("OPENAI_MODEL", "test-model")
-    monkeypatch.setenv("OPENAI_API_KEY", "env-fixture")
+    (tmp_path / ".env").write_text(
+        "OPENAI_BASE_URL=https://file.test/v1\nOPENAI_MODEL=file\nOPENAI_API_KEY=file-fixture\n",
+        encoding="utf-8",
+    )
+    if source in {"env", "flag"}:
+        monkeypatch.setenv("OPENAI_BASE_URL", "https://env.test/v1")
+        monkeypatch.setenv("OPENAI_MODEL", "env")
+        monkeypatch.setenv("OPENAI_API_KEY", "env-fixture")
+    flags = ["--model", "flag", "--base-url", "https://flag.test/v1"] if source == "flag" else []
 
     def complete(client, messages, name, schema):
-        assert client.base_url == "https://example.test/v1"
-        assert client.model == "test-model"
-        assert client.api_key == "env-fixture"
+        assert client.base_url == f"https://{source}.test/v1"
+        assert client.model == source
+        assert client.api_key == ("file-fixture" if source == "file" else "env-fixture")
         return json.dumps(answer())
 
     monkeypatch.setattr("codebase_lessons.cli.OpenAIClient.complete", complete)
     output = tmp_path / "answer.json"
     assert main(["analyze-code", "--repo", str(repo), "--revision", rev, "--question",
-                 "Which swatch?", "--files", "paint.py", "--output", str(output)]) == 0
-    assert json.loads(output.read_bytes())["model"] == "test-model"
+                 "Which swatch?", "--files", "paint.py", "--output", str(output), *flags]) == 0
+    assert json.loads(output.read_bytes())["model"] == source
 
 
 @pytest.mark.parametrize("missing", ["OPENAI_BASE_URL", "OPENAI_MODEL"])

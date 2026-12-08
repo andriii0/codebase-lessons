@@ -27,7 +27,7 @@ python -m pip install -e ".[test]"
 
 ## Usage
 
-Configure any OpenAI-compatible Chat Completions endpoint through environment variables (or pass `--base-url` and `--model` on the command line):
+Copy [`.env.example`](.env.example) to `.env` in the directory where you run the CLI. Fill in the settings for your OpenAI-compatible Chat Completions endpoint. Shell environment variables override the file, and `--base-url` and `--model` override both for a single command.
 
 - `OPENAI_BASE_URL` — API base URL (for example, `https://api.openai.com/v1` or a local server)
 - `OPENAI_MODEL` — model identifier

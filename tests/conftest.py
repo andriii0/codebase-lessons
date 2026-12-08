@@ -7,6 +7,13 @@ from threading import Thread
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def isolate_provider_settings(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for name in ("OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def snapshot_repo(tmp_path):
     repo = tmp_path / "paints"
