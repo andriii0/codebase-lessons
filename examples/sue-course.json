@@ -1,0 +1,28 @@
+{
+  "title": "SUE benchmark evidence",
+  "repo": "../../sue-ai-infra",
+  "revision": "2de345663a9310e5c17af21deaa3b4403afa1912",
+  "lessons": [
+    {
+      "id": "level-assessment",
+      "question": "How does operating_points decide whether each tested concurrency level meets the targets?",
+      "files": [
+        "benchmark/gpu/evidence.py"
+      ]
+    },
+    {
+      "id": "capacity-selection",
+      "question": "How does SUE select a capacity level from the assessed operating points?",
+      "files": [
+        "benchmark/gpu/evidence.py"
+      ]
+    },
+    {
+      "id": "gpu-cost",
+      "question": "How does _gpu_cost_basis calculate and report GPU costs at capacity?",
+      "files": [
+        "benchmark/gpu/evidence.py"
+      ]
+    }
+  ]
+}

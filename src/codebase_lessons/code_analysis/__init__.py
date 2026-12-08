@@ -29,7 +29,12 @@ def analyze_code(
     question = question.strip()
     if not question:
         raise ValueError("Supply a non-empty question.")
-    sources = read_snapshot(repo, revision, files)
+    return analyze_snapshot(read_snapshot(repo, revision, files), revision, question, client)
+
+
+def analyze_snapshot(
+    sources: dict[str, list[str]], revision: str, question: str, client: ChatClient
+) -> CodeAnalysis:
     response = client.complete(
         build_messages(question, sources), "code_analysis", AnalysisDraft.model_json_schema()
     )
