@@ -2,7 +2,7 @@
 
 Codebase Lessons turns selected files from a pinned Git commit into short, adaptive, TikTok-style lessons. Built for short attention spans. Instead of slogging through dense docs or raw source files, you scroll through a feed of bite-sized, source-backed explainers and tap for quick clarifications when something doesn't click.
 
-The CLI has two commands. `analyze-code` answers a question and attaches excerpts from the selected Git revision. `write-lesson-script` turns a reviewed analysis into scenes, a worked example and clarification topics.
+`analyze-code` answers a question and attaches excerpts from the selected Git revision. `write-lesson-script` turns a reviewed analysis into scenes, a worked example and clarification topics. `build-course` publishes a sequence of lessons and `serve-course` serves them with persistent reader progress.
 
 ## Documentation
 
@@ -54,6 +54,19 @@ codebase-lessons write-lesson-script --analysis code-analysis.json
 The CLI checks citation ranges during analysis and claim references during script generation. Before publishing a lesson, compare its explanation with the excerpts and run or trace the worked example on the pinned source.
 
 Run `codebase-lessons <command> --help` for all options.
+
+### Publish and read a course
+
+The [SUE pilot configuration](examples/sue-course.json) specifies the source revision, questions and lesson order. Its `repo` path is relative to the configuration file and assumes a sibling checkout named `sue-ai-infra`.
+
+```bash
+codebase-lessons build-course examples/sue-course.json --output build/course
+codebase-lessons serve-course build/course
+```
+
+Open `http://127.0.0.1:8000/docs` to try the API. Start with `GET /feed` and retain the reader cookie. The response includes the ordered lesson IDs, current lesson and understood lessons. Read a script with `GET /lessons/{lesson_id}`. Use `PUT /position/{lesson_id}` to move and `PUT /understood/{lesson_id}` to mark a lesson understood. Repeating either update is safe.
+
+Serving a built course requires only the published directory. Keep its `builds/` directory, `current.json` and `readers.sqlite3` together to preserve existing readers and their progress.
 
 ## Tests
 

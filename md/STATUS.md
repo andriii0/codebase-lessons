@@ -1,12 +1,13 @@
 # Project status
 
-Updated: 2026-12-06. Tracks implemented behavior, verified checks, known gaps and the next step. See [ROADMAP.md](ROADMAP.md) for milestones and architecture, and [CONTEXT.md](CONTEXT.md) for product and experiment framing.
+See [ROADMAP.md](ROADMAP.md) for milestones and architecture, and [CONTEXT.md](CONTEXT.md) for product and experiment framing.
 
 ## Current milestone
 
 - **Milestone 1 (Source code analysis):** Implemented and verified locally with deterministic tests. Analysis prompt generalized beyond the SUE pilot and HTTP/refusal error reporting hardened.
 - **Milestone 2 (Lesson script generation):** Complete. The CLI generates a self-contained lesson from a reviewed analysis. The SUE capacity pilot passed the live script check. The 12 held-out scoring cases are frozen in [evaluation/](../evaluation/).
-- **Next up:** Build course publishing and the feed API in Milestone 3.
+- **Milestone 3 (Course publishing and API):** The CLI builds ordered lessons from a pinned repository and serves the published course on loopback. SQLite retains each reader's build, lesson and understood marks across restarts.
+- **Next up:** Generate one cited follow-up for a selected clarification topic in Milestone 4a.
 
 ## Implemented components
 
@@ -18,6 +19,7 @@ Updated: 2026-12-06. Tracks implemented behavior, verified checks, known gaps an
 | Analysis models, prompt & orchestration | Strict Pydantic v2 contracts (`AnalysisDraft`, `CodeAnalysis`, `Claim`, `Citation`, `Excerpt`); general-purpose data-flow prompt; resolves citation ranges into exact excerpts and validates line counts, unique IDs and file membership | `src/codebase_lessons/code_analysis/` |
 | Lesson script models, prompt & orchestration | Strict Pydantic v2 contracts (`LessonScriptDraft`, `LessonScript`, `Scene`, `WorkedExample`, `ClarificationTopic`, `VisualType`); rejects claimless analyses, unknown claim IDs, duplicate cues/labels and invalid visual types; attaches referenced `Claim` records for self-contained reload validation | `src/codebase_lessons/lesson_scripts/` |
 | Test suite | Deterministic unit and local-HTTP CLI tests using temporary Git repositories and mock/fixed clients | `tests/` |
+| Publishing and feed | `build-course` publishes immutable lessons by replacing a manifest. `serve-course` serves the feed, lesson scripts and per-reader progress. | `course_publishing/`, `learner_feed/`, `api.py` |
 
 ## Verified checks
 
@@ -27,13 +29,14 @@ Updated: 2026-12-06. Tracks implemented behavior, verified checks, known gaps an
 - Replaying the pilot input through the pinned `operating_points()` and `capacity()` reproduces the lesson's outcome. The pilot check compares the saved English outcome with the result from SUE.
 - All 12 [reference answers](../evaluation/reference-answers.json) match the pinned SUE functions on the [case inputs](../evaluation/case-inputs.json), four each for level assessment, capacity selection and GPU cost.
 - Removing the error-rate threshold or the per-repeat success requirement changes the expected pass/fail results in separate level-assessment cases.
-- No live LLM calls, pilot course builds, HTTP API servers, browser checks or Fish Audio synthesis runs are executed by the default test suite.
+- The HTTP integration test reads all three lessons, retries reader actions, restarts the server process, and checks old and new readers across successful and failed rebuilds.
+- Course builds read every selected Git snapshot before contacting the model and preserve literal paths. Publication checks an existing manifest against its immutable build. Server startup validates the active lesson scripts before opening the reader database.
+- The [SUE pilot](../examples/sue-course.json) serves level assessment, capacity selection and GPU cost in that order. All three worked-example outcomes match the pinned SUE functions, and the scripts' embedded excerpts match their cited source ranges.
 
 ## Known gaps and follow-ups
 
 - **Reconstruction benchmark:** Milestone 4c scores the frozen lessons and baselines on the held-out cases.
 - **Token overhead in line encoding (`src/codebase_lessons/code_analysis/prompt.py`):** Sources are serialized as one JSON object per line (`{"line_number": n, "text": "..."}`), roughly doubling prompt token overhead on larger files.
-- **Retries (`src/codebase_lessons/model_client.py`):** No automatic retries on transient `429`/`5xx` yet; add bounded backoff when batch course builds start in Milestone 3.
 - **Temp file lifetime (`src/codebase_lessons/cli.py`):** The temporary output file is opened before the network call to verify directory writability early; a hard process kill during generation can leave an empty temp file behind.
 - **Test style consistency (`tests/test_model_schema.py`):** Uses `unittest.TestCase` while all other test files use plain `pytest` functions/fixtures.
 - **Milestone 6 cue timing:** Forced alignment vs per-utterance synthesis strategy for measuring cue boundaries still needs a concrete technical choice when starting Milestone 6.

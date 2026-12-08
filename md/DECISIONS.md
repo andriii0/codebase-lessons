@@ -2,6 +2,10 @@
 
 Dated record of key technical and design decisions for Codebase Lessons. For current component boundaries, see [ROADMAP.md](ROADMAP.md). For current implementation status, see [STATUS.md](STATUS.md).
 
+## Pin each reader to an immutable course build
+
+A successful build publishes its manifest by replacing `current.json`. New readers start on that build. SQLite associates each reader cookie with a build ID, a lesson ID and a set of understood lessons. Existing readers can resume the same content even when the author publishes a different lesson order or removes a lesson from a newer build. The course directory retains older builds for these readers.
+
 ## Self-contained LessonScript schema and prototype-first sequencing - 2026-12-06
 
 `LessonScript` embeds the referenced `Claim` records (with their verified `Excerpt`s) copied from the input `CodeAnalysis`, assigns stable scene (`S1`...) and clarification topic (`T1`...) IDs, restricts `visual_type` to the three reusable compositions (`code_trace`, `step_table`, `formula`), and validates on reload that every `claim_id` across scenes, `worked_example` and `clarification_topics` resolves locally.
