@@ -33,6 +33,8 @@ Copy [`.env.example`](.env.example) to `.env` in the directory where you run the
 - `OPENAI_MODEL` — model identifier
 - `OPENAI_API_KEY` — API key (optional for local servers that do not require auth)
 
+The CLI uses a key from `.env` only when the scheme, hostname and effective port match the base URL in that file. A key set in the shell applies to the selected endpoint, including a one-off `--base-url` override.
+
 Run `analyze-code` against a local Git repository and a full commit ID:
 
 ```bash

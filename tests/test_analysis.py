@@ -1,8 +1,10 @@
+import argparse
 import json
+from unittest.mock import patch
 
 import pytest
 
-from codebase_lessons.cli import main
+from codebase_lessons.cli import _build_client, main
 from codebase_lessons.code_analysis import analyze_code
 
 
@@ -62,6 +64,46 @@ def test_provider_settings_precedence(snapshot_repo, tmp_path, monkeypatch, sour
     assert main(["analyze-code", "--repo", str(repo), "--revision", rev, "--question",
                  "Which swatch?", "--files", "paint.py", "--output", str(output), *flags]) == 0
     assert json.loads(output.read_bytes())["model"] == source
+
+
+@pytest.mark.parametrize(("file_url", "selected_url", "expected_key"), [
+    ("https://API.test/v1", "https://api.test:443/v2", "fixture"),
+    ("http://api.test:80/v1", "http://api.test", "fixture"),
+    ("https://api.test", "https://other.test", None),
+    ("https://api.test", "http://api.test:443", None),
+    ("https://api.test", "https://api.test:8443", None),
+    (None, "https://api.test", None),
+])
+@pytest.mark.parametrize("override", ["flag", "env"])
+def test_dotenv_key_origin(tmp_path, monkeypatch, file_url, selected_url, expected_key, override):
+    settings = "OPENAI_API_KEY=fixture\n"
+    if file_url is not None:
+        settings += f"OPENAI_BASE_URL={file_url}\n"
+    (tmp_path / ".env").write_text(settings, encoding="utf-8")
+    args = argparse.Namespace(model="local", base_url=None, response_format="json_schema")
+    if override == "flag":
+        args.base_url = selected_url
+    else:
+        monkeypatch.setenv("OPENAI_BASE_URL", selected_url)
+    client = _build_client(argparse.ArgumentParser(), args)
+    assert client.base_url == selected_url
+    assert client.api_key == expected_key
+
+
+def test_dotenv_encoding_error(tmp_path, capsys):
+    (tmp_path / ".env").write_bytes(b"OPENAI_MODEL=\xff\n")
+    with pytest.raises(SystemExit) as exc:
+        main(["build-course", "course.json"])
+    assert exc.value.code == 2
+    assert "Cannot read .env. Save the file as UTF-8." in capsys.readouterr().err
+
+
+def test_dotenv_read_error(capsys):
+    with patch("codebase_lessons.cli.dotenv_values", side_effect=PermissionError("Access denied")):
+        with pytest.raises(SystemExit) as exc:
+            main(["build-course", "course.json"])
+    assert exc.value.code == 2
+    assert "Cannot read .env: Access denied" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("missing", ["OPENAI_BASE_URL", "OPENAI_MODEL"])

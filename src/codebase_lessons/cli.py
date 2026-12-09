@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
@@ -26,20 +27,40 @@ def _add_provider_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _http_origin(url: str) -> tuple[str, str, int] | None:
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return None
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return parts.scheme, parts.hostname, port
+
+
 def _build_client(parser: argparse.ArgumentParser, args: argparse.Namespace) -> OpenAIClient:
-    settings = {**dotenv_values(".env", encoding="utf-8-sig"), **os.environ}
+    try:
+        file_settings = dotenv_values(".env", encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        parser.error("Cannot read .env. Save the file as UTF-8.")
+    except OSError as exc:
+        parser.error(f"Cannot read .env: {exc}")
+    settings = {**file_settings, **os.environ}
     base_url = args.base_url if args.base_url is not None else settings.get("OPENAI_BASE_URL")
     model = args.model if args.model is not None else settings.get("OPENAI_MODEL")
     if not base_url:
         parser.error("Set --base-url or OPENAI_BASE_URL.")
     if not model:
         parser.error("Set --model or OPENAI_MODEL.")
-    return OpenAIClient(
-        base_url,
-        model,
-        settings.get("OPENAI_API_KEY"),
-        args.response_format,
-    )
+    api_key = os.environ.get("OPENAI_API_KEY")
+    file_url = file_settings.get("OPENAI_BASE_URL")
+    if api_key is None and file_url:
+        origin = _http_origin(file_url)
+        if origin is not None and origin == _http_origin(base_url):
+            api_key = file_settings.get("OPENAI_API_KEY")
+    return OpenAIClient(base_url, model, api_key, args.response_format)
 
 
 def _write_json_atomic(command: str, output: Path, produce_json: Callable[[], str]) -> int:
