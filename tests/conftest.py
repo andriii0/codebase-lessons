@@ -10,7 +10,10 @@ import pytest
 @pytest.fixture(autouse=True)
 def isolate_provider_settings(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    for name in ("OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_API_KEY"):
+    for name in (
+        "OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_API_KEY",
+        "FISH_API_KEY", "FISH_VOICE_ID", "FISH_MODEL",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 

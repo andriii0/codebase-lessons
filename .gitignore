@@ -8,3 +8,4 @@ __pycache__/
 /code-analysis.json
 /lesson-script.json
 .env
+/speech.wav

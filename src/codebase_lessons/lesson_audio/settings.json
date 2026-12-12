@@ -1,0 +1,5 @@
+{
+  "endpoint": "https://api.fish.audio/v1/tts",
+  "default_model": "s3-pro-free",
+  "models": ["s3-pro-free", "s3-pro", "s2.1-pro", "s2-pro", "drama-3"]
+}

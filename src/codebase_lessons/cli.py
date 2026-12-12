@@ -11,8 +11,9 @@ from dotenv import dotenv_values
 
 from .code_analysis import analyze_code
 from .code_analysis.models import CodeAnalysis
-from .course_publishing import build_course
-from .lesson_scripts import write_lesson_script
+from .course_publishing import build_course, load_lesson, load_published_course
+from .lesson_audio import SETTINGS, FishAudio, narrate_lesson, write_clip
+from .lesson_scripts import LessonScript, write_lesson_script
 from .model_client import OpenAIClient
 
 
@@ -40,13 +41,17 @@ def _http_origin(url: str) -> tuple[str, str, int] | None:
     return parts.scheme, parts.hostname, port
 
 
-def _build_client(parser: argparse.ArgumentParser, args: argparse.Namespace) -> OpenAIClient:
+def _read_env(parser: argparse.ArgumentParser) -> dict[str, str | None]:
     try:
-        file_settings = dotenv_values(".env", encoding="utf-8-sig")
+        return dotenv_values(".env", encoding="utf-8-sig")
     except UnicodeDecodeError:
         parser.error("Cannot read .env. Save the file as UTF-8.")
     except OSError as exc:
         parser.error(f"Cannot read .env: {exc}")
+
+
+def _build_client(parser: argparse.ArgumentParser, args: argparse.Namespace) -> OpenAIClient:
+    file_settings = _read_env(parser)
     settings = {**file_settings, **os.environ}
     base_url = args.base_url if args.base_url is not None else settings.get("OPENAI_BASE_URL")
     model = args.model if args.model is not None else settings.get("OPENAI_MODEL")
@@ -87,6 +92,45 @@ def _write_json_atomic(command: str, output: Path, produce_json: Callable[[], st
     return 0
 
 
+def _narrate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    settings = {**_read_env(parser), **os.environ}
+    try:
+        fish = FishAudio(
+            api_key=(settings.get("FISH_API_KEY") or "").strip(),
+            voice_id=(settings.get("FISH_VOICE_ID") or "").strip(),
+            model=(settings.get("FISH_MODEL") or "").strip() or SETTINGS["default_model"],
+        )
+        if args.text is not None or args.file is not None:
+            output = args.output or Path("speech.wav")
+            if args.file and args.file.resolve() == output.resolve():
+                raise ValueError("Input and output must use different paths.")
+            text = args.file.read_text(encoding="utf-8-sig") if args.file else args.text
+            duration = write_clip(fish, fish.payload(text), output)
+            print(f"{output} ({duration:.2f} s)")
+            return 0
+
+        directory = args.output or Path("web/public/narration")
+        playback = directory / "playback.json"
+        if args.script:
+            if args.script.resolve() == playback.resolve():
+                raise ValueError("Input and output must use different paths.")
+            lesson = LessonScript.model_validate_json(args.script.read_bytes())
+        else:
+            manifest = load_published_course(args.course)
+            entry = next((item for item in manifest.lessons if item.id == args.lesson), None)
+            if entry is None:
+                raise ValueError(f"Unknown lesson: {args.lesson}")
+            lesson = load_lesson(args.course, manifest, entry)
+        directory.mkdir(parents=True, exist_ok=True)
+        return _write_json_atomic(
+            "narrate", playback,
+            lambda: narrate_lesson(fish, lesson, directory).model_dump_json(indent=2),
+        )
+    except (ValueError, OSError) as exc:
+        print(f"narrate: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="codebase-lessons")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -118,7 +162,20 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("course_dir", type=Path)
     serve.add_argument("--port", type=int, default=8000)
 
+    narrate = commands.add_parser("narrate", help="Synthesize speech via the Fish Audio API")
+    source = narrate.add_mutually_exclusive_group(required=True)
+    source.add_argument("--text", help="Speak a single passage")
+    source.add_argument("--file", type=Path, help="Speak a UTF-8 text file")
+    source.add_argument("--script", type=Path, help="Narrate a lesson-script.json")
+    source.add_argument("--lesson", help="Narrate a published lesson by ID")
+    narrate.add_argument("--course", type=Path, default=Path("build/course"),
+                         help="Published course directory for --lesson")
+    narrate.add_argument("--output", "--out", type=Path,
+                         help="WAV file for text or file input, directory for a lesson")
+
     args = parser.parse_args(argv)
+    if args.command == "narrate":
+        return _narrate(narrate, args)
     if args.command == "serve-course":
         import uvicorn
         from .api import create_app

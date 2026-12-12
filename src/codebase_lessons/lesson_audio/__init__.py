@@ -1,0 +1,129 @@
+"""Fish Audio synthesis and measured lesson playback data."""
+
+import hashlib
+import io
+import json
+import struct
+import wave
+from dataclasses import dataclass, field
+from http.client import HTTPException, responses
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, build_opener
+
+from pydantic import Field
+
+from ..code_analysis.models import Record, Text
+from ..lesson_scripts import LessonScript
+from ..model_client import _NoRedirect, _http_error_detail
+
+SETTINGS = json.loads(Path(__file__).with_name("settings.json").read_text(encoding="utf-8"))
+
+
+@dataclass(frozen=True)
+class FishAudio:
+    api_key: str = field(repr=False)
+    voice_id: str
+    model: str = SETTINGS["default_model"]
+
+    def __post_init__(self) -> None:
+        if not self.api_key or not self.api_key.isascii() or not self.api_key.isprintable():
+            raise ValueError("Set FISH_API_KEY to a valid Fish Audio key.")
+        if not self.voice_id.strip():
+            raise ValueError("Set FISH_VOICE_ID to the voice ID from the Fish Audio library.")
+        if self.model not in SETTINGS["models"]:
+            raise ValueError("Unknown FISH_MODEL. Choose one of: " + ", ".join(SETTINGS["models"]))
+
+    def payload(self, text: str) -> bytes:
+        if not text.strip():
+            raise ValueError("Narration text is empty.")
+        return json.dumps({
+            "text": text, "reference_id": self.voice_id, "format": "wav", "latency": "normal",
+        }, ensure_ascii=False).encode("utf-8")
+
+    def synthesize(self, payload: bytes) -> bytes:
+        request = Request(SETTINGS["endpoint"], data=payload, headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+            "model": self.model,
+        })
+        try:
+            with build_opener(_NoRedirect()).open(request, timeout=180) as response:
+                return response.read()
+        except HTTPError as exc:
+            with exc:
+                detail = _http_error_detail(exc, self.api_key)
+            raise ValueError(f"Fish Audio HTTP {exc.code}: {detail or responses.get(exc.code, 'Request failed')}") from None
+        except (URLError, HTTPException, OSError) as exc:
+            raise ValueError(f"Fish Audio request failed ({type(exc).__name__}).") from None
+
+
+def wav_duration(data: bytes) -> float:
+    try:
+        with wave.open(io.BytesIO(data), "rb") as audio:
+            frames = audio.getnframes()
+            expected = frames * audio.getnchannels() * audio.getsampwidth()
+            if not frames or not audio.getframerate() or len(audio.readframes(frames)) != expected:
+                raise ValueError("Empty or incomplete Fish Audio WAV.")
+            return frames / audio.getframerate()
+    except (wave.Error, EOFError, struct.error) as exc:
+        raise ValueError("Invalid Fish Audio WAV.") from exc
+
+
+def write_clip(client: FishAudio, payload: bytes, output: Path, *, cache: bool = False) -> float:
+    if output.suffix.lower() != ".wav":
+        raise ValueError("Audio output must have a .wav extension.")
+    if output.is_dir():
+        raise ValueError("Expected a WAV file path.")
+    if cache and output.is_file():
+        try:
+            return wav_duration(output.read_bytes())
+        except ValueError:
+            output.unlink(missing_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=output.parent, delete=False) as pending:
+        path = Path(pending.name)
+    try:
+        data = client.synthesize(payload)
+        duration = wav_duration(data)
+        path.write_bytes(data)
+        if cache:
+            # Concurrent syntheses can differ in length. Keep the first published take.
+            try:
+                output.hardlink_to(path)
+            except FileExistsError:
+                return wav_duration(output.read_bytes())
+        else:
+            path.replace(output)
+        return duration
+    finally:
+        path.unlink(missing_ok=True)
+
+
+class Cue(Record):
+    scene_id: Text
+    narration: Text
+    audio: Text
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+
+
+class Playback(Record):
+    title: Text
+    model: Text
+    cues: list[Cue] = Field(min_length=1)
+
+
+def narrate_lesson(client: FishAudio, lesson: LessonScript, directory: Path) -> Playback:
+    cues = []
+    elapsed = 0.0
+    for scene in lesson.scenes:
+        payload = client.payload(scene.narration)
+        key = hashlib.sha256(client.model.encode() + b"\0" + payload).hexdigest()
+        clip = directory / f"{key}.wav"
+        duration = write_clip(client, payload, clip, cache=True)
+        cues.append(Cue(scene_id=scene.id, narration=scene.transcript, audio=clip.name,
+                        start=elapsed, end=elapsed + duration))
+        elapsed += duration
+    return Playback(title=lesson.title, model=client.model, cues=cues)

@@ -23,4 +23,5 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
+"codebase_lessons.lesson_audio" = ["settings.json"]
 "codebase_lessons.lesson_scripts" = ["fish-audio-scriptwriter/references/narration.md"]
