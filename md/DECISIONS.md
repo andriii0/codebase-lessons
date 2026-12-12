@@ -2,6 +2,22 @@
 
 Dated record of key technical and design decisions for Codebase Lessons. For current component boundaries, see [ROADMAP.md](ROADMAP.md). For current implementation status, see [STATUS.md](STATUS.md).
 
+## Generate narration through the Fish Audio API
+
+Use the hosted voice library to audition voices without maintaining local model weights or a GPU runtime. Python sends the narration text and voice ID, sets the model explicitly and rejects unknown model names before sending a request. The free model is the default. Credentials stay in the authoring environment.
+
+The script writer and the [Fish Audio Scriptwriter skill](../src/codebase_lessons/lesson_scripts/fish-audio-scriptwriter/SKILL.md) share a speech guide. Store delivery controls in scene narration so a single authored passage drives both speech and captions. Derive the reader transcript by removing the lesson controls while retaining spoken words and literal code indexes.
+
+Cache a WAV per distinct synthesis request and model. Measure its duration from the sample count and sample rate. Publish the playback manifest only after every scene is available, so an interrupted run can resume while the previous lesson stays playable. The Remotion `Narration` component reads the resulting timeline independently of the visual templates.
+
+## Use Remotion for narrated lessons
+
+Build one React and TypeScript composition in `web/` for the [Remotion Player](https://www.remotion.dev/docs/player) and optional MP4 export. The feed can play a clarification as soon as its script, audio and timing data are ready. Encoding a video file is optional.
+
+Map each scene's `visual_type` to a component for code, a step table or a formula. Pass the validated lesson and playback manifest as [composition inputs](https://www.remotion.dev/docs/parameterized-rendering). Convert absolute narration cue times to frames once. Derive the active caption, highlighted line and visible calculation step from the current frame so seeking restores the same state as continuous playback.
+
+[HyperFrames](https://github.com/heygen-com/hyperframes) also supports reusable HTML compositions, an embedded player and MP4 export under Apache 2.0. Its [player](https://hyperframes.heygen.com/packages/player) hosts the composition in an iframe. Remotion lets the feed pass typed lesson data directly to React components and use the same component tree for export. The trade-offs are a React dependency and [Remotion's licensing terms](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md), which can require a paid license for larger commercial organizations.
+
 ## Pin each reader to an immutable course build
 
 A successful build publishes its manifest by replacing `current.json`. New readers start on that build. SQLite associates each reader cookie with a build ID, a lesson ID and a set of understood lessons. Existing readers can resume the same content even when the author publishes a different lesson order or removes a lesson from a newer build. The course directory retains older builds for these readers.
@@ -45,7 +61,7 @@ Splitting factual extraction from teaching prose allows every claim and citation
 
 ## Prove text lessons before building audio and animation - 2026-12-06
 
-Milestones 1–5 deliver the full backend, clarification loop and desktop UI in text-only mode before Milestone 6 adds Fish S1-mini narration and Motion playback.
+Steps 01–05 establish the text course and reader API. Steps 06–08 prepare narration and measured timings for Remotion playback in Step 09.
 
 Voice synthesis, timing alignment and animation add high iteration cost and hide factual defects behind polish. Validating accuracy, clarification distinctiveness and held-out reconstruction scores on plain text first avoids redoing media work when prompts or schemas change.
 

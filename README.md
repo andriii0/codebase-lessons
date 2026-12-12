@@ -78,6 +78,25 @@ Open `http://127.0.0.1:8000/docs` to try the API. Start with `GET /feed` and ret
 
 Serving a built course requires only the published directory. Keep its `builds/` directory, `current.json` and `readers.sqlite3` together to preserve existing readers and their progress.
 
+### Narrate text or preview a lesson
+
+Set `FISH_API_KEY` and `FISH_VOICE_ID` in the repository root `.env` using [.env.example](.env.example). Copy the voice ID from the Fish Audio library. Shell variables take precedence. Leave `FISH_MODEL` unset for the free default. A paid model incurs usage charges. Only the Python command contacts Fish Audio.
+
+```bash
+codebase-lessons narrate --text "Hello from the course." --out speech.wav
+codebase-lessons narrate --file passage.txt --out passage.wav
+```
+
+For a published lesson, run the following from the repository root with Node.js 22.12+ and npm installed.
+
+```bash
+codebase-lessons narrate --lesson gpu-cost
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+Open the URL printed by Vite. The preview plays the latest completed lesson and shows its current scene text. Use `--script lesson-script.json` for a standalone script. Both lesson modes reuse WAV files in `web/public/narration/` and replace `playback.json` when all scenes are ready. Reload the preview after switching lessons. Vite serves this directory and includes all cached takes in a web build.
+
 ## Tests
 
 ```bash

@@ -7,7 +7,7 @@ Defines the step-by-step build sequence, package boundaries and completion crite
 Build Codebase Lessons one concrete, verifiable slice at a time:
 
 1. **Core backend (Steps 01–05):** source-grounded analysis, lesson scripts, versioned course publishing and local HTTP API with SQLite progress.
-2. **Voice first (Steps 06–08):** run Fish Audio locally, pick 1–2 strong anime-style narrator voices on real technical script text, and measure real utterance durations before building visuals.
+2. **Voice first (Steps 06–08):** use the Fish Audio API, pick 1–2 strong anime-style narrator voices on real technical script text, and measure real utterance durations before building visuals.
 3. **Visual / video generator (Steps 09–11):** prove one complete narrated lesson first, tune pacing and legibility, then generate all three SUE pilot lessons.
 4. **TikTok-style web platform and clarifications (Steps 12–14):** build the interactive lesson feed over the existing HTTP API, then wire on-demand topic clarifications and background jobs only where latency requires them.
 5. **Independent evaluation (Step 15):** score frozen lessons against the 12 held-out SUE cases once the end-to-end lesson experience works.
@@ -24,12 +24,12 @@ Build Codebase Lessons one concrete, verifiable slice at a time:
 - [x] 05. Serve published courses and persist reader progress over HTTP.
 
 ### Voice synthesis (Fish Audio)
-- [ ] 06. Set up Fish Audio locally and synthesize a first test clip.
+- [ ] 06. Connect the Fish Audio API and synthesize a first test clip.
 - [ ] 07. Audition and select 1–2 anime-style narrator voices on real lesson text.
 - [ ] 08. Synthesize and cache full-lesson narration with measured scene timings.
 
 ### Visual / video generator
-- [ ] 09. Choose the visual output format and build one complete narrated lesson.
+- [ ] 09. Build one complete narrated lesson with Remotion.
 - [ ] 10. Review the prototype lesson end-to-end and tune script pacing for speech.
 - [ ] 11. Generate narrated visual lessons for all three SUE pilot topics.
 
@@ -83,37 +83,37 @@ Implement `codebase-lessons serve-course` (`api.py`, `learner_feed/`) with FastA
 
 **Completed:** `/feed`, `/lessons/{lesson_id}`, `/position/{lesson_id}` and `/understood/{lesson_id}` are verified through local HTTP integration tests across restarts and rebuilds.
 
-### 06. Set up Fish Audio locally and synthesize a first test clip
+### 06. Connect the Fish Audio API and synthesize a first test clip
 
-**Purpose:** verify local GPU synthesis speed, VRAM footprint and runtime stability before writing integration code.
+**Purpose:** confirm the selected voice works with the hosted speech API.
 
-Install Fish S1-mini in its own isolated local environment (WSL / RTX 5070 12 GB VRAM), run a short English technical test line and record peak VRAM, synthesis time and chosen parameters.
+Configure the API key and a library voice ID in `.env`. Run `codebase-lessons narrate --text` with a short English technical line using the default free model.
 
-**Done when:** a repeatable local command produces an intelligible `.wav` clip offline with recorded hardware timings and reproducible runtime setup.
+**Done when:** the API returns a playable WAV and the spoken passage is intelligible.
 
 ### 07. Audition and select 1–2 anime-style narrator voices on real lesson text
 
 **Purpose:** choose voices that sound engaging and remain intelligible on code identifiers, numbers and multi-sentence explanations.
 
-Test 2–3 candidate anime-style voice models or reference profiles on the exact same technical passage from a built SUE lesson. Evaluate pronunciation of symbols and numbers (`operating_points`, `p95`, `None`), timbre stability and listening fatigue.
+Test 2–3 candidate anime-style voices from the Fish Audio library on the exact same technical passage from a built SUE lesson. Evaluate pronunciation of symbols and numbers (`operating_points`, `p95`, `None`), timbre stability and listening fatigue.
 
-**Done when:** 1–2 voice profiles are selected, stored locally with provenance/settings, and confirmed to reproduce the audition clip offline.
+**Done when:** 1–2 voices are selected with their library IDs, provenance and audition settings recorded.
 
 ### 08. Synthesize and cache full-lesson narration with measured scene timings
 
 **Purpose:** give the visual layer exact audio durations so scenes and highlights match real speech rather than estimates.
 
-Add `lesson_audio/` to synthesize each scene of a validated `lesson-script.json` through the local Fish Audio runtime, cache utterances by deterministic key (`text`, voice profile, model version, synthesis settings), and emit a separate playback manifest with audio paths and measured cue timings without mutating `lesson-script.json`.
+Use `lesson_audio/` to synthesize each scene of a validated `lesson-script.json` through the Fish Audio API, cache utterances by deterministic key (`text`, voice profile, model version, synthesis settings), and emit a separate playback manifest with audio paths and measured cue timings without mutating `lesson-script.json`.
 
 **Done when:** one full SUE lesson synthesizes cleanly into cached audio plus a validated playback manifest, and re-running reuses the cache.
 
-### 09. Choose the visual output format and build one complete narrated lesson
+### 09. Build one complete narrated lesson with Remotion
 
-**Purpose:** lock in the simplest visual pipeline that looks sharp and stays in sync with speech before scaling to multiple lessons.
+**Purpose:** verify legibility and synchronization across all three scene types in one lesson.
 
-Decide between pre-rendered `.mp4` videos (simpler `<video>` feed in the web app, portable files) and browser-rendered HTML/Motion scenes synced to the audio clock (faster dynamic clarification turnaround, crisp DOM text). Build one complete narrated SUE lesson covering code trace, step table, formula and captions.
+Use the [Remotion composition](DECISIONS.md#use-remotion-for-narrated-lessons) to play the SUE GPU cost lesson in the browser. Its five scenes cover the step table, code trace and formula. Use the Step 08 playback manifest to time narration, captions and highlights. The same composition can support optional MP4 export.
 
-**Done when:** one full SUE lesson plays from start to finish with legible code, synchronized scene transitions and clear captions.
+**Done when:** the full lesson plays in Remotion Player with readable code and captions. Pausing and seeking across scene boundaries keep the narration, captions and highlighted values aligned.
 
 ### 10. Review the prototype lesson end-to-end and tune script pacing for speech
 
@@ -178,16 +178,15 @@ src/codebase_lessons/
   course_publishing/      # Build pipeline, immutable builds and course manifests
   learner_feed/           # SQLite reader state, progress and clarification state
   api.py                  # FastAPI routes for course reads and reader actions
-  lesson_audio/           # Local Fish Audio synthesis, utterance cache and cue timing
-  lesson_video/           # Optional offline video rendering (if MP4 output is chosen)
+  lesson_audio/           # Fish Audio API synthesis, utterance cache and cue timing
 tests/                    # Deterministic unit, contract and HTTP integration tests
-web/                      # TikTok-style lesson feed and player UI (TypeScript / Vite)
+web/                      # Remotion composition, browser player and lesson feed (React / TypeScript / Vite)
 evaluation/               # Held-out SUE cases, reference answers and evaluation runner
 ```
 
 ### Data ownership and constraints
 
 - **Schema ownership:** `code_analysis/` owns `CodeAnalysis`; `lesson_scripts/` owns `LessonScript`; `course_publishing/` owns immutable build directories and `current.json`; `learner_feed/` owns `readers.sqlite3`; `lesson_audio/` owns separate playback manifests without mutating `lesson-script.json`.
-- **Stack:** Python 3.12+, Pydantic v2 (`strict=True`, `extra="forbid"`), FastAPI + SQLite, standard-library HTTP client for LLM calls; TypeScript + Vite for `web/`; isolated local WSL/GPU runtime for Fish Audio.
+- **Stack:** Python 3.12+, Pydantic v2 (`strict=True`, `extra="forbid"`), FastAPI + SQLite, standard-library HTTP client for LLM calls; React + TypeScript + Vite with Remotion for `web/`; Fish Audio API for speech synthesis.
 - **Provider configuration:** all LLM endpoints, models and keys come from `.env`, environment variables or CLI flags; no provider defaults are hardcoded in source.
 - **Testing:** default `pytest` runs deterministically without external network or GPU access; live LLM, Fish Audio synthesis, video rendering and browser checks run separately as step verification.

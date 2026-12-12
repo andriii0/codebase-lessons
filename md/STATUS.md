@@ -10,21 +10,28 @@ See [ROADMAP.md](ROADMAP.md) for the step-by-step plan and package boundaries, a
   - 12 held-out SUE scoring cases are frozen in [evaluation/](../evaluation/).
   - `create-course-config` and `build-course` publish immutable versioned builds atomically.
   - `serve-course` serves the published course over FastAPI on loopback with SQLite-backed per-reader build pinning, position and understood marks.
-- **Next up:** Step 06 — set up Fish Audio locally (WSL / GPU) and synthesize a first test clip.
+- **Voice direction:** The script writer loads the [Fish Audio speech guide](../src/codebase_lessons/lesson_scripts/fish-audio-scriptwriter/references/narration.md) for new lessons. Saved scripts retain the performance cues. The reader API and Remotion preview show the spoken words.
+- **Narration (Steps 06–08):** The Fish Audio CLI, per-scene WAV cache and measured playback timeline are implemented. The standalone Remotion preview plays the audio and shows scene text.
+- **Next up:** Generate a short live clip with a library voice, audition candidates and verify the full GPU cost lesson with the chosen voice.
 
 ## Implemented components
 
 | Area | Source-backed state | Main sources |
 | --- | --- | --- |
-| CLI | `analyze-code`, `write-lesson-script`, `build-course` and `serve-course` subcommands; reads local `.env` (with API keys scoped to their `.env` base URL), shell env vars and CLI flags; pre-generation destination checks and atomic writes | `src/codebase_lessons/cli.py` |
+| CLI | `analyze-code`, `write-lesson-script`, `build-course`, `serve-course` and `narrate` subcommands; reads local `.env` (with API keys scoped to their `.env` base URL), shell env vars and CLI flags; pre-generation destination checks and atomic writes | `src/codebase_lessons/cli.py` |
 | Model client | OpenAI-compatible Chat Completions client over `urllib`; disables redirects to protect Bearer tokens; strips unsupported strict JSON Schema length/bound keywords (`min*`/`max*`); retries transient `429`/`5xx` honoring `Retry-After` up to 60s; surfaces concise HTTP errors and structured-output `refusal` reasons without leaking keys | `src/codebase_lessons/model_client.py` |
 | Git snapshot reader | Reads selected repo-relative POSIX files directly from Git's object database at a full SHA-1/SHA-256 commit ID (plus `resolve_commit` for refs/tags); strips inherited Git repo env vars; rejects non-commits, duplicates, path traversal, symlinks/non-regular files, binary NUL bytes and non-UTF-8 | `src/codebase_lessons/code_analysis/snapshot.py` |
 | Analysis models, prompt & orchestration | Strict Pydantic v2 contracts (`AnalysisDraft`, `CodeAnalysis`, `Claim`, `Citation`, `Excerpt`); general-purpose data-flow prompt; resolves citation ranges into exact excerpts and validates line counts, unique IDs and file membership | `src/codebase_lessons/code_analysis/` |
 | Lesson script models, prompt & orchestration | Strict Pydantic v2 contracts (`LessonScriptDraft`, `LessonScript`, `Scene`, `WorkedExample`, `ClarificationTopic`, `VisualType`); rejects claimless analyses, unknown claim IDs, duplicate cues/labels and invalid visual types; attaches referenced `Claim` records for self-contained reload validation | `src/codebase_lessons/lesson_scripts/` |
 | Publishing and feed | `create-course-config` collects ordered lesson questions and validates file selections at a pinned commit; `build-course` publishes immutable lessons by atomically replacing `current.json`; `serve-course` serves `/feed`, `/lessons/{lesson_id}`, `/position/{lesson_id}` and `/understood/{lesson_id}` | `course_config_cli.py`, `course_publishing/`, `learner_feed/`, `api.py` |
+| Narration | Fish Audio requests, validated WAV files and a separate playback manifest for a script or published lesson | `lesson_audio/` |
+| Audio preview | Remotion Player with frame-based scene changes, pause and seeking | `web/src/Narration.tsx`, `web/src/main.tsx` |
 | Test suite | Deterministic unit and local-HTTP integration tests using temporary Git repositories and mock/fixed clients | `tests/` |
 
 ## Verified checks
+
+- The three published pilot lessons load with their original text. Script tests cover scoped tag validation, literal array indexes and clean reader output. Changing a delivery cue invalidates only the affected audio cache entry.
+- Offline narration tests cover model selection, credential redaction, invalid audio, interrupted synthesis and cache reuse. A browser check with two local WAV clips covered automatic scene changes, pause and seeking.
 
 - The deterministic suite covers input/output path collisions, `.env` credential scoping, HTTP diagnostic redaction, `Retry-After` handling, prompt example validity and saved-script validation.
 - The live script generated from the reviewed SUE analysis at `2de345663a9310e5c17af21deaa3b4403afa1912` contains four scenes and three clarification topics. Its worked example selects level 2, breaks at 4 and skips 8. The saved script reloads with the original claim and all six excerpts intact.
@@ -38,8 +45,8 @@ See [ROADMAP.md](ROADMAP.md) for the step-by-step plan and package boundaries, a
 
 ## Known gaps and follow-ups
 
-- **Visual output format (Step 09):** Decide between pre-rendered `.mp4` videos and browser-driven HTML/Motion scenes after measuring real voice durations in Step 08.
-- **Cue timing strategy (Step 08):** Choose between per-scene synthesis durations and forced alignment once Fish Audio runs locally.
+- **Lesson playback (Step 09):** Implement the [Remotion composition](DECISIONS.md#use-remotion-for-narrated-lessons) and verify playback, captions and seeking on the SUE GPU cost lesson.
+- **Narration timing (Step 08):** Check scene boundaries and pronunciation on the full GPU cost recording. Timings cover whole scenes.
 - **Independent evaluation (Step 15):** Run the held-out reconstruction benchmark against the 12 frozen cases once lessons are finalized.
 - **Token overhead in line encoding (`src/codebase_lessons/code_analysis/prompt.py`):** Sources are serialized as one JSON object per line (`{"line_number": n, "text": "..."}`), roughly doubling prompt token overhead on larger files.
 - **Temp file lifetime (`src/codebase_lessons/cli.py`):** The temporary output file is opened before the network call to verify directory writability early; a hard process kill during generation can leave an empty temp file behind.
