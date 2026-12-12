@@ -49,7 +49,10 @@ def create_app(root: Path) -> FastAPI:
     def lesson(lesson_id: str, request: Request, response: Response) -> LessonScript:
         _, course, entry = reader_lesson(request, lesson_id)
         response.headers["Cache-Control"] = "private, no-store"
-        return load_lesson(root, course, entry)
+        script = load_lesson(root, course, entry)
+        for scene in script.scenes:
+            scene.narration = scene.transcript
+        return script
 
     @app.put("/position/{lesson_id}", status_code=204)
     def set_position(lesson_id: str, request: Request) -> Response:

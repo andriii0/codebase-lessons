@@ -1,3 +1,4 @@
+import re
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
@@ -14,6 +15,33 @@ def _require_unique_values(values: list[str], label: str, *, case_insensitive: b
         if key in seen:
             raise ValueError(f"Duplicate {label}: {value!r}")
         seen.add(key)
+
+
+# Only lesson directions are markup. Keep literal indexes and comparisons in older scripts.
+_DIRECTION = re.compile(
+    r"(?<!\w)\[(?:curious|calm|relaxed|empathetic|surprised|confident|satisfied|excited|break|long-break)\]"
+)
+_SCOPE = re.compile(r"<(/?)(emphasis|slow|stress|soft|fast|forceful|whisper)>")
+
+
+def _transcript(narration: str) -> str:
+    active = None
+    for match in _SCOPE.finditer(narration):
+        closing, name = match.groups()
+        if closing and name == active:
+            active = None
+        elif not closing and active is None:
+            active = name
+        else:
+            raise ValueError(f"Unexpected narration control {match.group()}")
+    if active:
+        raise ValueError(f"Missing closing narration control </{active}>")
+    transcript = _SCOPE.sub("", narration)
+    if _DIRECTION.search(transcript):
+        transcript = " ".join(_DIRECTION.sub(" ", transcript).split())
+    if not transcript:
+        raise ValueError("Narration must contain spoken words.")
+    return transcript
 
 
 class DraftScene(Record):
@@ -46,6 +74,15 @@ class LessonScriptDraft(Record):
 
 class Scene(DraftScene):
     id: Text
+
+    @property
+    def transcript(self) -> str:
+        return _transcript(self.narration)
+
+    @model_validator(mode="after")
+    def validate_delivery(self) -> Self:
+        _transcript(self.narration)
+        return self
 
 
 class ClarificationTopic(DraftClarificationTopic):

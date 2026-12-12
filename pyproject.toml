@@ -21,3 +21,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+"codebase_lessons.lesson_scripts" = ["fish-audio-scriptwriter/references/narration.md"]

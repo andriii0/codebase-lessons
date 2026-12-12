@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fish Audio Scriptwriter"
+  short_description: "Direct emotion, pacing and emphasis in spoken lessons"
+  default_prompt: "Use $fish-audio-scriptwriter to turn this lesson into natural spoken narration with Fish Audio cues while preserving the technical details."

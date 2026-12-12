@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from ..code_analysis.models import CodeAnalysis
 
@@ -14,7 +15,7 @@ Return only a JSON object in this format:
   "scenes": [
     {
       "cue": "short-unique-cue",
-      "narration": "Direct spoken explanation for this beat.",
+      "narration": "[curious] Which value does the function return?",
       "visual_type": "code_trace",
       "visible_values": ["Compact on-screen line or value"],
       "claim_ids": ["C1"]
@@ -55,7 +56,10 @@ Rules:
   outcome against the final state reached in the steps before returning it.
 - Provide 2 or 3 distinct clarification_topics with short labels (2 to 5 words) that
   target genuinely different subtleties, branches or edge cases from the claims.
-"""
+- Apply the following voice directions only to scenes[].narration. Use the examples
+  for delivery only. The supplied claims remain the sole source of lesson facts.
+
+""" + (Path(__file__).parent / "fish-audio-scriptwriter/references/narration.md").read_text(encoding="utf-8")
 
 
 def build_messages(analysis: CodeAnalysis, objective: str) -> list[dict[str, str]]:

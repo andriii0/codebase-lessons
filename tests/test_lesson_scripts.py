@@ -1,5 +1,6 @@
 import json
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -138,6 +139,31 @@ def test_write_lesson_script_builds_self_contained_script(sample_analysis):
     assert reloaded == script
 
 
+def test_script_preserves_delivery_and_literal_code(sample_analysis):
+    draft = valid_draft()
+    line = "[curious] What about swatches[0]?[break] Check the <slow>first</slow> item."
+    draft["scenes"][0].update(narration=line, visible_values=["swatches[0]"])
+    script = write_lesson_script(sample_analysis, FixedClient(draft))
+    saved = LessonScript.model_validate_json(script.model_dump_json())
+    scene = saved.scenes[0]
+    assert scene.narration == line
+    assert scene.transcript == "What about swatches[0]? Check the first item."
+    assert scene.visible_values == ["swatches[0]"]
+    assert saved.claims[0] == sample_analysis.claims[0]
+    assert saved.scenes[1].transcript == draft["scenes"][1]["narration"]
+
+
+@pytest.mark.parametrize("line", [
+    "[calm] [break]", "<slow>first", "<emphasis>blue</slow>", "</soft>color",
+    "<slow>the <stress>first</stress> swatch</slow>",
+])
+def test_bad_delivery_fails_before_publication(sample_analysis, line):
+    draft = valid_draft()
+    draft["scenes"][0]["narration"] = line
+    with pytest.raises(ValueError, match="narration control|spoken words"):
+        write_lesson_script(sample_analysis, FixedClient(draft))
+
+
 def test_write_lesson_script_uses_custom_objective(sample_analysis):
     script = write_lesson_script(
         sample_analysis,
@@ -244,6 +270,9 @@ def test_prompt_keeps_claims_and_open_questions_in_user_data(sample_analysis):
     system, user = build_messages(sample_analysis, "Teach pick_swatch")
     assert system["role"] == "system"
     assert user["role"] == "user"
+    guide = (Path(__file__).parents[1] / "src/codebase_lessons/lesson_scripts"
+             / "fish-audio-scriptwriter/references/narration.md").read_text(encoding="utf-8")
+    assert guide.strip() and guide in system["content"]
     payload = json.loads(user["content"])
     assert payload["objective"] == "Teach pick_swatch"
     assert payload["source_question"] == sample_analysis.question

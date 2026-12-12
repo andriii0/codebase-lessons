@@ -25,7 +25,7 @@ def model_replies(lesson_id):
     claim = {"text": "The swatch is blue.", "citations": [{"path": "paint.py", "start_line": 3, "end_line": 3}]}
     draft = {
         "title": lesson_id,
-        "scenes": [{"cue": "color", "narration": claim["text"], "visual_type": "code_trace",
+        "scenes": [{"cue": "color", "narration": "[calm] The swatch is <emphasis>blue</emphasis>.", "visual_type": "code_trace",
                     "visible_values": ["blue"], "claim_ids": ["C1"]}],
         "worked_example": {"prompt": "Read the swatch.", "steps": ["Read value."],
                            "outcome": "blue", "claim_ids": ["C1"]},
@@ -141,7 +141,9 @@ def test_course_cli_publication_and_resume(snapshot_repo, tmp_path, model_server
         assert feed["position"] == ids[0]
         assert [entry["id"] for entry in feed["course"]["lessons"]] == ids
         for lesson_id in ids:
-            assert get(reader, url + "/lessons/" + lesson_id)["title"] == lesson_id
+            lesson = get(reader, url + "/lessons/" + lesson_id)
+            assert lesson["title"] == lesson_id
+            assert lesson["scenes"][0]["narration"] == "The swatch is blue."
         for _ in range(2):
             put(url + "/position/" + ids[1])
             put(url + "/understood/" + ids[0])
