@@ -45,14 +45,14 @@ def _validate_draft(response: str, client: ChatClient, progress: Callable[[str],
     targets = [
         {"constraint": str(error["ctx"]["error"]), "narration": scene["narration"],
          "visible_values": scene["visible_values"]}
-        for scene, error in zip(scenes, errors)
+        for scene, error in zip(scenes, errors, strict=True)
     ]
     progress("  Script     Correcting visual labels (one attempt)...")
     reply = client.complete(correction_messages(targets), "visual_corrections", VisualCorrections.model_json_schema())
     corrections = VisualCorrections.model_validate_json(reply)
     if len(corrections.visible_values) != len(scenes):
         raise ValueError(f"Expected visual corrections for {len(scenes)} scene(s).")
-    for scene, values in zip(scenes, corrections.visible_values):
+    for scene, values in zip(scenes, corrections.visible_values, strict=True):
         scene["visible_values"] = values
     return LessonScriptDraft.model_validate(draft)
 
