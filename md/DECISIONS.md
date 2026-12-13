@@ -2,6 +2,14 @@
 
 Dated record of key technical and design decisions for Codebase Lessons. For current component boundaries, see [ROADMAP.md](ROADMAP.md). For current implementation status, see [STATUS.md](STATUS.md).
 
+## Carry a single preset through lesson production
+
+The course and standalone script commands choose one of four formats. The script stores the preset so narration and video follow the same teaching style and pacing. The playback file carries that selection into both Remotion entry points. Missing presets default to `microlearning` for compatibility with existing courses.
+
+Speech speed belongs to the preset. Version 2 scripts use the current rates and themes. Unversioned scripts and version 1 retain the original rates and graphite palette to preserve cached audio. The player can preview other themes without modifying the playback file used for export.
+
+Analysis depends on the source snapshot and question. A preset change affects the writer's instructions, so only the script needs a new model call. Each build records request and file hashes in `generation.json` and validates matching files before reuse. Audio takes are keyed by the actual synthesis request, including any speed adjustment.
+
 ## Generate narration through the Fish Audio API
 
 Use the hosted voice library to audition voices without maintaining local model weights or a GPU runtime. Python sends the narration text and voice ID, sets the model explicitly and rejects unknown model names before sending a request. The free model is the default. Credentials stay in the authoring environment.
@@ -14,9 +22,15 @@ Cache a WAV per distinct synthesis request and model. Measure its duration from 
 
 Build one React and TypeScript composition in `web/` for the [Remotion Player](https://www.remotion.dev/docs/player) and optional MP4 export. The feed can play a clarification as soon as its script, audio and timing data are ready. Encoding a video file is optional.
 
-Map each scene's `visual_type` to a component for code, a step table or a formula. Pass the validated lesson and playback manifest as [composition inputs](https://www.remotion.dev/docs/parameterized-rendering). Convert absolute narration cue times to frames once. Derive the active caption, highlighted line and visible calculation step from the current frame so seeking restores the same state as continuous playback.
+Map each scene's `visual_type` to a shared component. Questions, predictions and recaps share a statement layout. Data flows and call paths share a diagram. Context, counters, comparisons, code, tables and formulas have dedicated layouts. Pass the validated lesson and playback manifest as [composition inputs](https://www.remotion.dev/docs/parameterized-rendering). Convert absolute narration cue times to frames once. Derive the active caption, highlighted line and visible calculation step from the current frame so seeking restores the same state as continuous playback.
 
 [HyperFrames](https://github.com/heygen-com/hyperframes) also supports reusable HTML compositions, an embedded player and MP4 export under Apache 2.0. Its [player](https://hyperframes.heygen.com/packages/player) hosts the composition in an iframe. Remotion lets the feed pass typed lesson data directly to React components and use the same component tree for export. The trade-offs are a React dependency and [Remotion's licensing terms](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md), which can require a paid license for larger commercial organizations.
+
+### Share the playback timeline across preview and export
+
+Bundle the ordered visual values and the code scenes' cited excerpts with each measured narration cue. This keeps the MP4 tied to the script that produced the audio when the course is rebuilt. The preview and renderer both use the same frame rate, caption groups and absolute scene boundaries. Code traces match literal fragments first, then shared identifiers in the cited lines. This highlights related source text without executing lesson code.
+
+The export command stages only the manifest's WAV files, checks their durations and renders to a temporary output in the destination directory. The final file replaces the previous MP4 after encoding succeeds.
 
 ## Pin each reader to an immutable course build
 
@@ -24,7 +38,7 @@ A successful build publishes its manifest by replacing `current.json`. New reade
 
 ## Self-contained LessonScript schema and prototype-first sequencing - 2026-12-06
 
-`LessonScript` embeds the referenced `Claim` records (with their verified `Excerpt`s) copied from the input `CodeAnalysis`, assigns stable scene (`S1`...) and clarification topic (`T1`...) IDs, restricts `visual_type` to the three reusable compositions (`code_trace`, `step_table`, `formula`), and validates on reload that every `claim_id` across scenes, `worked_example` and `clarification_topics` resolves locally.
+`LessonScript` embeds the referenced `Claim` records (with their verified `Excerpt`s) copied from the input `CodeAnalysis`, assigns stable scene (`S1`...) and clarification topic (`T1`...) IDs, restricts `visual_type` to the supported layouts, and validates on reload that every `claim_id` across scenes, `worked_example` and `clarification_topics` resolves locally.
 
 Keeping `lesson-script.json` self-contained lets downstream publishing, HTTP API routes and the desktop feed serve and validate a lesson without re-joining `code-analysis.json`, while flat `list[str]` fields in `LessonScriptDraft` preserve strict `json_schema` compatibility across OpenAI-compatible servers. The capacity pilot exercises the script writer on a reviewed analysis. The separate 12-case set in `evaluation/` is reserved for reconstruction scoring in Milestone 4c.
 

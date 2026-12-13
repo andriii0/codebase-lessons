@@ -109,9 +109,9 @@ Use `lesson_audio/` to synthesize each scene of a validated `lesson-script.json`
 
 ### 09. Build one complete narrated lesson with Remotion
 
-**Purpose:** verify legibility and synchronization across all three scene types in one lesson.
+**Purpose:** verify legibility and synchronization across code, tables and formulas in one lesson.
 
-Use the [Remotion composition](DECISIONS.md#use-remotion-for-narrated-lessons) to play the SUE GPU cost lesson in the browser. Its five scenes cover the step table, code trace and formula. Use the Step 08 playback manifest to time narration, captions and highlights. The same composition can support optional MP4 export.
+Use the [Remotion composition](DECISIONS.md#use-remotion-for-narrated-lessons) to play the SUE GPU cost lesson in the browser. The [first recorded version](first-generation-results.md) uses four scenes covering a code trace, step tables and formulas. Use the Step 08 playback manifest to time narration, captions and highlights. The `render` command exports that composition as MP4.
 
 **Done when:** the full lesson plays in Remotion Player with readable code and captions. Pausing and seeking across scene boundaries keep the narration, captions and highlighted values aligned.
 
@@ -119,7 +119,7 @@ Use the [Remotion composition](DECISIONS.md#use-remotion-for-narrated-lessons) t
 
 **Purpose:** catch awkward spoken phrasing, dense visuals or timing mismatches on one lesson before scaling.
 
-Watch and listen to the prototype lesson completely. Fix any awkward symbol pronunciation, overly long sentences or visual clutter by adjusting script prompts, scene pacing or layout.
+Follow the [storytelling and pacing plan](plans/lesson-storytelling.md) for one full-screen lesson. Check that the first frame matches the spoken question and that the closing answer uses the same units. Watch and listen to the prototype lesson completely. Fix any awkward symbol pronunciation, overly long sentences or visual clutter by adjusting script prompts, scene pacing or layout.
 
 **Done when:** the reviewed lesson is pleasant to watch at normal speed and its narration, visible values and cited code stay aligned.
 
@@ -163,6 +163,18 @@ Freeze the pilot lessons and run the independent reviewer harness in `evaluation
 
 **Done when:** all three conditions are scored and recorded with per-topic breakdowns and field-level error analysis.
 
+## Future ideas
+
+### Split-screen evaluation
+
+After one full-screen lesson meets the Step 10 criteria, [compare it with a vertical 50/50 layout](plans/split-screen-evaluation.md). Measure viewing completion, distraction and the ability to recall and apply the lesson separately. Keep the experiment independent of course generation.
+
+### AI-assisted course planning in the CLI
+
+The author provides a repository. The agent inspects its structure and source code at a pinned commit, then proposes a numbered list of lessons in a suggested teaching order. Each entry shows a topic, the question it answers and the relevant source files.
+
+The author selects lessons by number (for example, `1, 3, 5`), reviews or adjusts the outline and chooses a preset. The CLI saves the selection as a standard `course.json` for `build-course`. Authors can plan a course without knowing file paths or writing questions up front.
+
 ## Architecture and package layout
 
 Use one installable Python package with explicit feature modules communicating through typed functions and Pydantic models. Create each directory only when its step needs working code.
@@ -179,6 +191,7 @@ src/codebase_lessons/
   learner_feed/           # SQLite reader state, progress and clarification state
   api.py                  # FastAPI routes for course reads and reader actions
   lesson_audio/           # Fish Audio API synthesis, utterance cache and cue timing
+  lesson_video.py         # Verify and stage one narrated lesson for MP4 export
 tests/                    # Deterministic unit, contract and HTTP integration tests
 web/                      # Remotion composition, browser player and lesson feed (React / TypeScript / Vite)
 evaluation/               # Held-out SUE cases, reference answers and evaluation runner

@@ -57,6 +57,26 @@ The CLI checks citation ranges during analysis and claim references during scrip
 
 Run `codebase-lessons <command> --help` for all options.
 
+Generation commands report progress on standard error. Redirect standard output to capture the result path or publication summary. The terminal shows output locations and suggests the next command after a successful step. For narration, `Generated` counts scenes sent to Fish Audio and `Cached` counts scenes served from validated WAV files. Durations use minutes, seconds and hundredths of a second.
+
+### Choose a lesson format
+
+Run `codebase-lessons presets` to list the four formats offline. All four use English narration. Durations are writing targets. The final timeline follows the recorded speech.
+
+| Preset | Target | Layout | Speech speed | Theme | Teaching style |
+| --- | --- | --- | --- | --- | --- |
+| `microlearning` (default) | 60-120 s | 16:9 | 1.25x | paper | One decision and a worked example |
+| `shorts` | 30-60 s | 9:16 | 1.50x | playful | A prediction, the key step and one takeaway |
+| `beginner` | 120-180 s | 16:9 | 1.00x | pastel | Definitions and a guided walkthrough |
+| `deep-dive` | 180-300 s | 16:9 | 1.15x | neon | Decision points, edge cases and limits |
+
+```bash
+codebase-lessons write-lesson-script --analysis code-analysis.json --preset shorts
+codebase-lessons build-course course.json --preset beginner
+```
+
+The course wizard saves one `preset` for all lessons. A command-line selection applies to that build only. Earlier files without a preset use `microlearning`. New scripts use format version 2. Speech speed comes from the preset. Older scripts keep their original speeds and graphite theme so matching recordings remain reusable.
+
 ### Publish and read a course
 
 To create a course interactively, run:
@@ -65,7 +85,7 @@ To create a course interactively, run:
 create-course-config --repo /path/to/repo --output course.json
 ```
 
-Enter the title, then each lesson's question, source paths (one per line) and optional learning objective. Press Enter at the next question to save. The wizard assigns lesson IDs in order and pins the repository's current commit. Use `--revision` to choose another commit, branch or tag. Creating the config requires only local Git access. To generate the lessons, run `codebase-lessons build-course course.json` with the model configured.
+Enter the title, then each lesson's question, source paths (one per line) and optional learning objective. Press Enter at the next question, then choose a format by number or name. Enter accepts the default. Pass `--preset` to skip the format prompt. The wizard assigns lesson IDs in order and pins the repository's current commit. Use `--revision` to choose another commit, branch or tag. Creating the config requires only local Git access. To generate the lessons, run `codebase-lessons build-course course.json` with the model configured.
 
 The [SUE pilot configuration](examples/sue-course.json) specifies the source revision, questions and lesson order. Its `repo` path is relative to the configuration file and assumes a sibling checkout named `sue-ai-infra`.
 
@@ -76,9 +96,11 @@ codebase-lessons serve-course build/course
 
 Open `http://127.0.0.1:8000/docs` to try the API. Start with `GET /feed` and retain the reader cookie. The response includes the ordered lesson IDs, current lesson and understood lessons. Read a script with `GET /lessons/{lesson_id}`. Use `PUT /position/{lesson_id}` to move and `PUT /understood/{lesson_id}` to mark a lesson understood. Repeating either update is safe.
 
+Each build checks the previous published version in the output directory. With matching inputs and valid files, it reuses both analysis and script. Changing only the preset regenerates the script. Earlier builds without `generation.json` require a new analysis on the first rebuild. Use `--fresh` to regenerate everything or `write-lesson-script --analysis` to work directly from a reviewed analysis.
+
 Serving a built course requires only the published directory. Keep its `builds/` directory, `current.json` and `readers.sqlite3` together to preserve existing readers and their progress.
 
-### Narrate text or preview a lesson
+### Narrate, preview and export a lesson
 
 Set `FISH_API_KEY` and `FISH_VOICE_ID` in the repository root `.env` using [.env.example](.env.example). Copy the voice ID from the Fish Audio library. Shell variables take precedence. Leave `FISH_MODEL` unset for the free default. A paid model incurs usage charges. Only the Python command contacts Fish Audio.
 
@@ -95,12 +117,26 @@ npm --prefix web ci
 npm --prefix web run dev
 ```
 
-Open the URL printed by Vite. The preview plays the latest completed lesson and shows its current scene text. Use `--script lesson-script.json` for a standalone script. Both lesson modes reuse WAV files in `web/public/narration/` and replace `playback.json` when all scenes are ready. Reload the preview after switching lessons. Vite serves this directory and includes all cached takes in a web build.
+Open the URL printed by Vite. The preview plays the latest completed lesson with captions. Scenes can pose a question, introduce context, reveal a prediction, highlight a number, trace data or calls, compare outcomes, show code, a table or a formula, and summarize the answer. Use `--script lesson-script.json` for a standalone script. Both lesson modes reuse WAV files in `web/public/narration/` and replace `playback.json` when all scenes are ready. Reload the preview after switching lessons. Vite serves this directory and includes all cached takes in a web build. The manifest contains the cited excerpts for code scenes.
+
+Use **Preview theme** to compare `paper`, `playful`, `pastel`, `neon`, `graphite` and `minimal` without changing the saved lesson. Export reads `theme` from `playback.json`. To export another palette, set `theme` in a copy beside the WAV files and pass the copy to `render --playback`.
+
+Export the same composition from the project root without running the preview server.
+
+```bash
+codebase-lessons render --output build/gpu-cost.mp4
+```
+
+The default input is `web/public/narration/playback.json`. To keep lessons separate, use `narrate --lesson gpu-cost --output build/gpu-cost` and pass `--playback build/gpu-cost/playback.json` to `render`. Keep the referenced WAV files beside the manifest. For an older audio-only manifest, rerun `narrate` with the original settings and output directory to reuse matching recordings.
+
+Remotion downloads its headless browser on first export unless `--browser-executable` points to a compatible local Chromium executable. Rendering uses local audio and outputs H.264 video at 30 fps with AAC audio. The frame is 720×1280 for `shorts` and 1280×720 for the other formats. A failed export preserves an existing MP4.
 
 ## Tests
 
 ```bash
 pytest
+npm --prefix web test
+npm --prefix web run build
 ```
 
 The test suite runs deterministically against temporary Git repositories and a local mock HTTP server without calling external APIs.
