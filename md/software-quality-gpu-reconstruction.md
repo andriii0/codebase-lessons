@@ -1,28 +1,24 @@
-# Software Quality | Reconstructing GPU cost rules from two lessons
+# GPU cost reconstruction benchmark
 
-The reviewer made **12/12 correct predictions with the second lesson**, compared with **3/12 with the first**. In the second experiment, documentation and the task alone each scored 10/12. The second lesson passed both [pilot criteria](plans/gpu-reconstruction.md) on the four repeated inputs, though the two experiments cannot be read as a pure before-and-after gain because the question, learning objective and reviewer model all changed between experiments. Within the second experiment, the lesson produced two more correct predictions than either control.
-
-## Quality question
-
-Can a reviewer recover how SUE decides when to report GPU costs and how it calculates them? The benchmark tests the rules a model can infer from a lesson’s transcript and visible text. The reviewer writes rules and predicts outputs. Python checks those predictions against SUE reference values. The test does not execute model-written code or measure what a person learns from watching the video.
-
-The [first lesson](first-generation-results.md) covered capacity selection and two unit costs. The [second lesson](second-generation-results.md) asks what one million output tokens cost at full utilization. Both use the same SUE source file and the same illustrative price and rates. The second lesson narrows the objective, but the test still covers the full set of selected pricing fields.
+The benchmark checks whether a model can predict SUE’s GPU cost output from the text of a lesson. It measures agreement with SUE on four inputs. The reviewer produces JSON predictions. It does not write or run code, watch the video or assess how well a person understands it.
 
 ## Results
 
-Each run contains four distinct inputs. Each condition repeats those inputs three times. The denominators below count predictions, so 12/12 means four cases correct in all three repetitions.
+Each experiment used the same four inputs three times per condition. A score of 12/12 means that all four predictions matched SUE in every run.
 
-| Material | First runs, out of 4 | First total | Second runs, out of 4 | Second total | Change in matches |
-| --- | --- | ---: | --- | ---: | ---: |
-| Lesson | 1, 1, 1 | 3/12 (25.0%) | 4, 4, 4 | **12/12 (100%)** | +9 |
-| SUE documentation | 4, 3, 3 | 10/12 (83.3%) | 4, 4, 2 | 10/12 (83.3%) | 0 |
-| Task alone | 3, 3, 2 | 8/12 (66.7%) | 4, 2, 4 | 10/12 (83.3%) | +2 |
+| Material | Experiment 1 runs, out of 4 | Total | Experiment 2 runs, out of 4 | Total |
+| --- | --- | ---: | --- | ---: |
+| Lesson | 1, 1, 1 | 3/12 | 4, 4, 4 | 12/12 |
+| SUE documentation | 4, 3, 3 | 10/12 | 4, 4, 2 | 10/12 |
+| Task alone | 3, 3, 2 | 8/12 | 4, 2, 4 | 10/12 |
 
-The first lesson failed both criteria. The second scored 4/4 in every run and exceeded each control’s total. The task-only control also rose from 66.7% to 83.3% without receiving either lesson, which makes it difficult to attribute the higher lesson score to the revised script alone.
+The [pilot criteria](plans/gpu-reconstruction.md#decision-criteria) required 4/4 in every lesson run and a higher total than both controls. Only the second lesson met both criteria.
 
-### Complete matches by input
+The [first lesson](first-generation-results.md) covered capacity selection and two unit costs. The [second](second-generation-results.md) focused on the cost of one million output tokens at full utilization. The question, learning objective, writing instructions and reviewer model changed together. Even the task-only score rose from 8/12 to 10/12. The comparison cannot isolate the effect of the revised script.
 
-Each cell shows first → second experiment, out of three repetitions.
+### Matches by case
+
+Each cell shows the number of matches out of three in experiment 1 → experiment 2.
 
 | Case and expected behavior | Lesson | Docs | Task |
 | --- | ---: | ---: | ---: |
@@ -31,58 +27,62 @@ Each cell shows first → second experiment, out of three repetitions.
 | C09 · Missing price. Mark the cost basis unavailable. | 3 → 3 | 3 → 3 | 3 → 3 |
 | C11 · Explicit zero price. Include the price and both zero unit costs. | 0 → 3 | 2 → 2 | 2 → 2 |
 
-## What explains the scores?
+## Method
 
-### First experiment
+1. **Prepare the material.** The lesson condition includes the title, scene headings, transcript and visible steps. It excludes hidden claims, surrounding source code, separate example metadata and follow-up topics. The documentation condition uses the Benchmarking 2.0 section of SUE’s `benchmark/README.md`. The task-only condition receives just the shared instructions, field names and units.
+2. **Collect the rules.** A reviewer separate from the script writer describes the calculation in up to 180 words. The runner rotates condition order and saves all nine rule sets before revealing any [inputs](../evaluation/case-inputs.json).
+3. **Predict outputs.** Each of nine fresh requests receives the task, one saved rule set and the four inputs. The reviewer must make a prediction even when the rules leave a detail open.
+4. **Score each case.** The [Python scorer](../evaluation/gpu_reconstruction.py) pairs predictions with [reference answers](../evaluation/reference-answers.json) by ID. Only the scorer receives the answers. One incorrect field fails the whole case.
 
-**Price validity.** The closing scene says “A valid price gives you the hourly basis.” It explains that both measured rates must be positive, but leaves the meaning of a valid price open. In run 2 the reviewer wrote “Assume numeric strings and booleans are not valid numbers.” In run 3 it required a strictly positive price. Run 1 allowed zero but did not specify string conversion. All three predictions omitted the hourly price on C03, C06 and C11. The missing breakdown on C03 and C11 follows from that decision. The lesson condition produced no numeric breakdown to evaluate.
-
-**Source check.** SUE's `_decimal` (lines 52–59) parses finite nonnegative decimal values, including numeric strings. A separate local check held the C03 rates constant and changed only the price. Both `3.759` and `"3.759"` returned $1.1942 per thousand requests. Both `0` and `"0.00"` returned $0.0000. A missing value made the basis unavailable. This check establishes the source behavior. The reviewer was never given paired number and string inputs, so its sensitivity to representation remains a hypothesis.
-
-**Other errors.** On C03 the second documentation and task runs reported 3,148 requests per hour instead of 3,147.8. Both unit costs were correct. On C06 the first and third task runs returned a breakdown despite zero requests per second. On C11 the third documentation and task runs treated zero as unavailable. The lesson's own worked example of $3.60 per hour at two requests per second still gives $0.50 per thousand requests at full utilization. A 25% reconstruction score does not mean 75% of the lesson's claims were false.
-
-### Second experiment
-
-All three lesson reconstructions required both measured rates to be positive. The narration explicitly mentions the positive request rate even though the displayed token formula uses only the token rate. On C06 the reviewer correctly kept the hourly price and omitted the breakdown every time. The first lesson also mentioned both rates, so that detail alone cannot explain the change.
-
-The clearest limit is C11. The second lesson never explains whether zero is a valid price. All three rule sets assumed a nonnegative price, and all three predictions accepted `"0.00"`. The reviewer also inferred the cost per thousand requests, which the second video never calculates. A correct answer can come from an assumption.
-
-| Failed control prediction | Difference from SUE |
+| Checked field | Match required |
 | --- | --- |
-| Documentation, run 3, C03 | Reported 3,148 requests/hour instead of 3,147.8. Both unit costs were correct. |
-| Task alone, run 2, C06 | Returned a breakdown despite zero requests/second. |
-| Documentation, run 3, and task alone, run 2, C11 | Treated zero as missing. Availability, price presence and breakdown presence all failed. |
+| Cost availability, hourly price presence, breakdown presence | Exact match on all three flags |
+| Tokens per hour | Whole number |
+| Requests per hour | One decimal place |
+| Cost per thousand requests and per million output tokens | Four decimal places each |
 
-## Method and controls
+The numeric checks apply when SUE returns a breakdown. The score excludes the hourly price amount, explanations and provenance.
 
-1. The lesson input contains the title, scene headings, transcript and visible steps. It excludes hidden claims, surrounding code, separate worked-example metadata and follow-up topics. The second input matches the published script and playback text for all four scenes.
-2. The documentation condition uses the Benchmarking 2.0 section of SUE’s `benchmark/README.md`. The task-only condition receives no teaching material. Every condition receives the same field names, units and task.
-3. A reviewer distinct from the writer reconstructs rules in at most 180 words. The runner rotates condition order and saves all nine rule sets before revealing the inputs. Each of nine fresh prediction requests receives the task, one frozen rule set and the four [inputs](../evaluation/case-inputs.json). Only the scorer reads the [reference answers](../evaluation/reference-answers.json).
-4. The [Python scorer](../evaluation/gpu_reconstruction.py) matches IDs and checks availability, the presence of the hourly price and the presence of the capacity breakdown. When a breakdown is expected, it compares hourly tokens, hourly requests and both unit costs at 0, 1, 4 and 4 decimal places respectively. One wrong field fails the case. The score excludes the hourly price amount, explanatory text and provenance fields.
+## Errors and assumptions
 
-**First experiment retry.** The first task-only prediction batch included two empty decimal strings. Local validation rejected it before saving the full response. A restart interrupted the first retry. The completed retry used the same frozen rules, instructions, inputs and provider-facing schema. The local validator now preserves blank strings as incorrect values. The reported totals include that completed retry. Excluding the entire first repetition from all conditions gives lesson **2/8**, documentation **6/8**, task **5/8**. The ranking is unchanged.
+**Experiment 1.** All three lesson runs omitted the hourly price on C03, C06 and C11. The script referred to a “valid price” without defining it. Run 1 allowed zero and left string conversion open. Run 2 rejected numeric strings. Run 3 required a positive price. No lesson prediction included a breakdown, so the unit-cost arithmetic could not be assessed separately.
 
-## Limitations and evaluation decisions
+Every supplied price was a JSON string. With the C03 rates fixed, SUE’s `_decimal` accepted both `3.759` and `"3.759"`. Both produced $1.1942 per thousand requests. The values `0` and `"0.00"` both produced $0.0000. A missing price made the cost basis unavailable. The reviewer never received these paired inputs, so the contribution of string parsing to the failures is unknown.
 
-- **Four reused inputs.** Repetition shows consistency on those inputs. The first results were known before the second experiment. Keep these cases as regression checks. Reserve fresh cases for the independent three-topic evaluation.
-- **Several changes at once.** The question, learning objective, writing instructions and reviewer model all changed between the two experiments, so the score difference cannot isolate the effect of any single change.
-- **Strong task-only baseline.** The task names the fields and units and asks for a best prediction even when the material is silent. Record which rules were explicit, inferred or unspecified before asking for predictions. Keep that coverage measure separate from correctness.
-- **Parsing can mask arithmetic.** Every supplied hourly price is a JSON string. Pair numeric and string prices while holding rates fixed. Test arithmetic separately with valid numbers. Report field-level accuracy alongside complete matches so a rounding error and a missing breakdown remain distinguishable.
-- **Different learning goals.** The second lesson teaches a single estimate. The benchmark also rewards input handling and request pricing. Score the shared objective separately and ask viewers to apply the calculation to a new example and locate it in SUE. Voice, animation and pacing require their own comparison.
+**Experiment 2.** All three lesson runs correctly required both measured rates to be positive and kept the hourly price on C06. They also accepted `"0.00"` and calculated cost per thousand requests. The second lesson leaves both details unstated. The score includes correct inferences beyond what the script teaches.
 
-## Reproduction and evidence
+### Control errors
 
-The [first configuration](../examples/sue-gpu-cost.json) and the second lesson use `benchmark/gpu/evidence.py` at SUE revision `6ef176322cd4ffa37f43674a75ec4bb3cd7d45b2`. Its contents match the file at the reference revision recorded in the case inputs. The first experiment is preserved through the recorded scores and retry analysis above; its raw response directory was cleared before the second run.
+| Case | Difference from SUE | Experiment 1 | Experiment 2 |
+| --- | --- | --- | --- |
+| C03 | Reported 3,148 requests/hour instead of 3,147.8. Both unit costs matched. | Docs run 2, task run 2 | Docs run 3 |
+| C06 | Returned a breakdown at zero requests/second. | Task runs 1 and 3 | Task run 2 |
+| C11 | Treated zero as missing. All three flags failed. | Docs run 3, task run 3 | Docs run 3, task run 2 |
 
-The second evidence directory, `build/evaluation/gpu-second/`, contains `protocol.json`, nine rule files, nine prediction files and `scores.json`. The protocol records the reviewer, source revision, script digest, material and cases. These generated files are local and excluded from Git. From the project root, replay the saved predictions without model calls using the project environment.
+### Experiment 1 retry
+
+The first task-only batch contained two empty decimal strings. Validation rejected it and the first retry was interrupted. The reported score uses the completed retry with the same rules, instructions, inputs and provider schema. The local validator now scores blanks as incorrect. Excluding the first repetition from all conditions gives 2/8 for the lesson, 6/8 for documentation and 5/8 for the task alone.
+
+## Limits and follow-up tests
+
+- The first results were known before the second experiment. Keep these inputs for regression checks and reserve fresh cases for independent evaluation.
+- Separate arithmetic from parsing by testing the same rates with numeric and string prices. Report field accuracy alongside complete matches to distinguish rounding errors from missing breakdowns.
+- Record whether each rule was stated, inferred or unspecified. Score the shared learning objective separately from implementation details such as input conversion.
+- The [planned code reconstruction test](ROADMAP.md#executable-code-reconstruction) will run a generated function against fresh inputs. Measuring learning requires a [separate study](CONTEXT.md#evaluation) with viewers.
+
+## Reproduction
+
+Both lessons use `benchmark/gpu/evidence.py` at SUE commit `6ef176322cd4ffa37f43674a75ec4bb3cd7d45b2`. Its contents match the file at the reference revision in the case inputs. The [first configuration](../examples/sue-gpu-cost.json), reported scores and retry analysis remain available. The first experiment’s raw responses were removed before the second run.
+
+The second experiment’s local directory contains `protocol.json`, nine rule files, nine prediction files and `scores.json`. Git excludes these files. With the directory present, rerun scoring from the project root without contacting a model.
 
 ```powershell
 python evaluation/gpu_reconstruction.py --out build/evaluation/gpu-second --score-only
 ```
 
-The replay reproduced all three totals. The [offline tests](../tests/test_gpu_reconstruction.py) cover input isolation, source matching, strict IDs, numeric precision, incomplete outputs, resumption and altered records. Running the reviewer again can produce different answers.
+The command checks the saved inputs and file hashes, compares each prediction with the reference answers and verifies the totals against the saved report. The [offline tests](../tests/test_gpu_reconstruction.py) cover scoring, input isolation and changes to saved records.
 
-For a new experiment on the same published script, set `$env:REVIEWER_MODEL` to an independent reviewer and choose a fresh directory. This command makes model requests.
+To run a new experiment on the same local build, set `$env:REVIEWER_MODEL` to an independent reviewer and use a fresh output directory. This command makes model requests.
 
 ```powershell
 python evaluation/gpu_reconstruction.py --repo ../sue-ai-infra --script build/course/builds/138dade92e1349ceb46fac2a95bd31ee/lesson-lesson-1/lesson-script.json --model $env:REVIEWER_MODEL --out build/evaluation/gpu-repeat
