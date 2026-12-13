@@ -70,12 +70,13 @@ def test_interactive_config_builds_course(snapshot_repo, tmp_path, model_server,
     config_path = tmp_path / "course specs" / "course.json"
     answers = iter([
         "Colours", "What value is saved?", "missing.py", "paint.py", "odd[1].txt", "", "",
-        "Where does it come from?", "paint.py", "", "Find the source", "",
+        "Where does it come from?", "paint.py", "", "Find the source", "", "",
     ])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     subprocess.run(["git", "-C", str(repo), "tag", "pilot"], check=True)
     assert create_config(["--repo", str(repo), "--revision", "pilot", "--output", str(config_path)]) == 0
     config = CourseConfig.model_validate_json(config_path.read_bytes())
+    assert config.preset == "microlearning"
     assert config.revision == revision
     assert (config_path.parent / config.repo).resolve() == repo
     first, second = config.lessons
@@ -106,6 +107,98 @@ def test_interactive_config_preserves_output_on_cancel_or_collision(snapshot_rep
     assert path.read_text(encoding="utf-8") == "original"
 
 
+def test_preset_menu_and_invalid_options(capsys):
+    assert main(["presets"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[1] for line in lines] == ["microlearning", "shorts", "beginner", "deep-dive"]
+    assert "9:16" in lines[1]
+    for args in (["--preset", "custom"], ["--language", "en"], ["--speed", "1.5"]):
+        with pytest.raises(SystemExit) as exc:
+            main(["build-course", "course.json", *args])
+        assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(("choices", "flags", "expected"), [
+    (["5", "2"], [], "shorts"),
+    (["Beginner"], [], "beginner"),
+    ([], ["--preset", "deep-dive"], "deep-dive"),
+    ([KeyboardInterrupt()], [], None),
+])
+def test_config_preset(snapshot_repo, monkeypatch, choices, flags, expected):
+    repo, _ = snapshot_repo
+    prompt = Mock(side_effect=["Colours", "Which colour?", "paint.py", "", "", "", *choices])
+    monkeypatch.setattr("builtins.input", prompt)
+    status = create_config(["--repo", str(repo), *flags])
+    path = Path("course.json")
+    if expected is None:
+        assert status == 1 and not path.exists()
+    else:
+        assert status == 0
+        assert json.loads(path.read_bytes())["preset"] == expected
+
+
+def test_preset_reuses_analysis_only_and_checks_saved_files(snapshot_repo, model_server, capsys):
+    repo, revision = snapshot_repo
+    replies, requests = model_server
+    config = Path("course.json")
+    spec = {"id": "paint", "files": ["paint.py"], "question": "What colour?"}
+    config.write_text(json.dumps({"title": "Paint", "revision": revision, "repo": repo.name,
+                                  "preset": "beginner", "lessons": [spec]}))
+    root = Path("build/course")
+    args = ["build-course", str(config), "--model", "test"]
+
+    def current_script():
+        return root / "builds" / load_manifest(root).build / "lesson-paint" / "lesson-script.json"
+
+    replies.extend(model_replies("Paint"))
+    assert main(args) == 0
+    created = capsys.readouterr().err
+    assert "[1/1] paint" in created and "Analysis   Generating" in created
+    assert "codebase-lessons narrate --lesson paint" in created
+    original = current_script()
+    assert json.loads(original.read_bytes())["preset"] == "beginner"
+    assert main(args) == 0
+    assert len(requests) == 2
+    assert current_script() != original
+    reused = capsys.readouterr().err
+    assert "Analysis   Cached" in reused and "Script     Cached" in reused
+
+    args.extend(["--preset", "shorts"])
+    replies.append(model_replies("Short")[1])
+    assert main(args) == 0
+    assert len(requests) == 3
+    changed = capsys.readouterr().err
+    assert "Analysis   Cached" in changed and "Script     Generating" in changed
+    assert "Lesson format: shorts" in requests[-1][2]["messages"][0]["content"]
+    assert json.loads(current_script().read_bytes())["preset"] == "shorts"
+    assert json.loads(original.read_bytes())["preset"] == "beginner"
+    assert json.loads(config.read_bytes())["preset"] == "beginner"
+
+    current_script().write_bytes(b"corrupt")
+    replies.append(model_replies("Rebuilt")[1])
+    assert main(args) == 0
+    assert len(requests) == 4
+    assert json.loads(current_script().read_bytes())["title"] == "Rebuilt"
+
+    replies.extend(model_replies("Fresh"))
+    assert main([*args, "--fresh"]) == 0
+    assert len(requests) == 6
+
+
+def test_build_progress_uses_custom_course_directory(snapshot_repo, model_server, capsys):
+    repo, revision = snapshot_repo
+    replies, requests = model_server
+    replies.extend(model_replies("Paint"))
+    Path("course.json").write_text(json.dumps({
+        "title": "Paint", "revision": revision, "repo": repo.name,
+        "lessons": [{"id": "paint", "files": ["paint.py"], "question": "What colour?"}],
+    }))
+    assert main(["build-course", "course.json", "--model", "test", "--output", "my course"]) == 0
+    result = capsys.readouterr()
+    assert "narrate --lesson paint --course 'my course'" in result.err
+    assert len(requests) == 2
+
+
 def test_course_cli_publication_and_resume(snapshot_repo, tmp_path, model_server, monkeypatch):
     repo, rev = snapshot_repo
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
@@ -121,7 +214,7 @@ def test_course_cli_publication_and_resume(snapshot_repo, tmp_path, model_server
     path = tmp_path / "course.json"
     path.write_text(json.dumps(config), encoding="utf-8")
     root = tmp_path / "published"
-    args = ["build-course", str(path), "--output", str(root)]
+    args = ["build-course", str(path), "--output", str(root), "--fresh"]
     assert main(args) == 0
     assert len(requests) == 6
     current = (root / "current.json").read_bytes()

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .code_analysis.snapshot import read_snapshot, resolve_commit
 from .course_publishing import CourseConfig, LessonSpec
+from .generation_cli import add_preset, choose_preset
 
 
 def _required(prompt: str) -> str:
@@ -34,7 +35,7 @@ def _select_files(repo: Path, revision: str) -> list[str]:
         files.append(path)
 
 
-def _create_config(repo: Path, revision: str, output: Path) -> None:
+def _create_config(repo: Path, revision: str, output: Path, args: argparse.Namespace) -> None:
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}")
     commit = resolve_commit(repo, revision)
@@ -48,14 +49,15 @@ def _create_config(repo: Path, revision: str, output: Path) -> None:
         lessons.append(LessonSpec(
             id=f"lesson-{len(lessons) + 1}", question=question, files=files, objective=objective or None,
         ))
-        question = input(f"Lesson {len(lessons) + 1} question (Enter to save): ").strip()
+        question = input(f"Lesson {len(lessons) + 1} question (Enter to finish): ").strip()
 
     try:
         repo_path = Path(os.path.relpath(repo.resolve(), output.parent.resolve()))
     except ValueError:  # Windows paths on different drives have no relative path.
         repo_path = repo.resolve()
     config = CourseConfig(title=title, repo=repo_path.as_posix(), revision=commit, lessons=lessons)
-    payload = config.model_dump_json(indent=2, exclude_none=True) + "\n"
+    config.preset = args.preset or choose_preset()
+    payload = config.model_dump_json(indent=2, exclude_none=True, exclude_unset=True) + "\n"
     output.parent.mkdir(parents=True, exist_ok=True)
     file = output.open("x", encoding="utf-8")
     try:
@@ -71,9 +73,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, required=True, help="Local Git repository")
     parser.add_argument("--revision", default="HEAD", help="Commit, branch or tag (default: HEAD)")
     parser.add_argument("--output", type=Path, default=Path("course.json"), help="New config path (default: course.json)")
+    add_preset(parser)
     args = parser.parse_args(argv)
     try:
-        _create_config(args.repo, args.revision, args.output)
+        _create_config(args.repo, args.revision, args.output, args)
     except (EOFError, KeyboardInterrupt):
         print("\nCourse creation cancelled.", file=sys.stderr)
         return 1

@@ -112,7 +112,7 @@ def test_failed_response_preserves_audio_and_redacts_key(send, capsys):
     assert "429" in errors and "test-secret" not in errors
 
 
-def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch):
+def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch, capsys):
     script = {
         "revision": "rev", "files": ["a"], "source_question": "What?", "objective": "Read",
         "model": "writer", "title": "Colors",
@@ -142,8 +142,20 @@ def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch):
     send.side_effect = [BytesIO(wav(1.25)), TimeoutError(), BytesIO(wav(2))]
     assert main(args) == 1
     assert manifest.read_bytes() == b"previous"
+    failed = capsys.readouterr()
+    assert "[2/2] Scene 2   Requesting Fish Audio" in failed.err
+    assert "Narration complete" not in failed.err and "Next " not in failed.err
     assert main(args) == 0
+    resumed = capsys.readouterr()
+    assert resumed.out.strip() == str(manifest)
+    assert "[1/2] Scene 1   Cached" in resumed.err and "[2/2] Scene 2   Generated" in resumed.err
+    assert "00:03.25" in resumed.err
+    assert "Generated          1" in resumed.err and "Cached             1" in resumed.err
+    assert "test-secret" not in resumed.err and "voice-one" not in resumed.err
     assert main(args) == 0
+    reused = capsys.readouterr().err
+    assert "Generated          0" in reused and "Cached             2" in reused
+    assert "Requesting Fish Audio" not in reused
     assert [json.loads(c.args[0].data)["text"] for c in send.call_args_list] == ["red", "blue", "blue"]
     first = Playback.model_validate_json(manifest.read_bytes())
     assert [(cue.start, cue.end) for cue in first.cues] == [(0, 1.25), (1.25, 3.25)]
@@ -162,6 +174,7 @@ def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch):
     send.side_effect = lambda *a, **kw: BytesIO(wav())
     assert main(args) == 0
     assert send.call_count == 4
+    assert "[1/2] Scene 1   Generated" in capsys.readouterr().err
     line = "[calm] <emphasis>red</emphasis>"
     script["scenes"][0]["narration"] = line
     Path("script.json").write_text(json.dumps(script))

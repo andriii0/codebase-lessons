@@ -134,7 +134,7 @@ def test_invalid_destination_fails_before_generation(tmp_path, monkeypatch, dest
     assert list(tmp_path.iterdir()) == [tmp_path / "existing-directory"]
 
 
-def test_cli_through_compatible_server(snapshot_repo, tmp_path, monkeypatch, model_server):
+def test_cli_through_compatible_server(snapshot_repo, tmp_path, monkeypatch, model_server, capsys):
     repo, rev = snapshot_repo
     output = tmp_path / "answer.json"
     replies, requests = model_server
@@ -145,6 +145,10 @@ def test_cli_through_compatible_server(snapshot_repo, tmp_path, monkeypatch, mod
     args = ["analyze-code", "--repo", str(repo), "--revision", rev, "--files", "paint.py",
             "--question", "Which swatch?", "--output", str(output)]
     assert main(args) == 0
+    report = capsys.readouterr()
+    assert report.out.strip() == str(output)
+    assert "Analysis complete" in report.err and "write-lesson-script --analysis" in report.err
+    assert "fixture-key" not in report.err
     saved = output.read_bytes()
     before_failure = set(output.parent.iterdir())
     assert main([*args, "--response-format", "json_object"]) == 1

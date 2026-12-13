@@ -8,11 +8,12 @@ from uuid import uuid4
 
 from pydantic import Field, StringConstraints, model_validator
 
-from ..code_analysis import analyze_snapshot
-from ..code_analysis.models import CodeAnalysis, Record, Text
+from ..code_analysis.models import Record, Text
 from ..code_analysis.snapshot import read_snapshot
-from ..lesson_scripts import LessonScript, write_lesson_script
+from ..generation import DEFAULT_PRESET, Preset
+from ..lesson_scripts import LessonScript
 from ..model_client import ChatClient
+from .reuse import build_lesson
 
 LessonId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=80)]
 BuildId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
@@ -27,6 +28,7 @@ class LessonSpec(Record):
 
 
 class CourseConfig(Record):
+    preset: Preset = DEFAULT_PRESET
     title: Text
     repo: PathText
     revision: str = Field(pattern=r"^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$")
@@ -107,13 +109,23 @@ def _publish_manifest(current: Path, manifest: Manifest, payload: str) -> None:
         raise
 
 
-def build_course(config_path: Path, root: Path, client: ChatClient) -> Manifest:
+def build_course(
+    config_path: Path, root: Path, client: ChatClient, *,
+    preset: Preset | None = None, fresh: bool = False, progress: Callable[[str], None] = lambda _: None,
+) -> Manifest:
     config = CourseConfig.model_validate_json(config_path.read_bytes())
     repo = config_path.parent / config.repo
     current = root / "current.json"
     _check_publish_target(current)
+    previous = None
+    if not fresh and current.exists():
+        previous = root / "builds" / load_published_course(root).build
     if root.is_dir() and not os.access(root, os.W_OK):
         raise ValueError(f"Course directory is not writable: {root}")
+    selected = preset or config.preset
+    progress(f"Building course    {config.title}")
+    progress(f"Preset             {selected}")
+    progress(f"Reading source     {config.revision[:12]}")
     snapshots = {}
     for spec in config.lessons:
         selection = tuple(spec.files)
@@ -127,20 +139,19 @@ def build_course(config_path: Path, root: Path, client: ChatClient) -> Manifest:
     directory.mkdir(parents=True)
     try:
         entries = []
-        for spec in config.lessons:
+        for index, spec in enumerate(config.lessons, 1):
+            progress(f"[{index}/{len(config.lessons)}] {spec.id}")
             try:
-                analysis = analyze_snapshot(snapshots[tuple(spec.files)], config.revision, spec.question, client)
-                script = write_lesson_script(analysis, client, spec.objective)
                 lesson_dir = directory / f"lesson-{spec.id}"
                 lesson_dir.mkdir()
-                analysis_path = lesson_dir / "code-analysis.json"
-                analysis_path.write_text(analysis.model_dump_json(indent=2), encoding="utf-8")
-                CodeAnalysis.model_validate_json(analysis_path.read_bytes())
-                script_path = lesson_dir / "lesson-script.json"
-                script_path.write_text(script.model_dump_json(indent=2), encoding="utf-8")
-                saved = LessonScript.model_validate_json(script_path.read_bytes())
+                saved = build_lesson(
+                    lesson_dir, previous / lesson_dir.name if previous else None, client,
+                    snapshots[tuple(spec.files)], config.revision, spec.question, spec.objective,
+                    selected, progress,
+                )
             except (ValueError, OSError) as exc:
                 raise ValueError(f"Lesson {spec.id}: {exc}") from exc
+            progress(f"  Ready      {saved.title} ({len(saved.scenes)} scenes)")
             entries.append(LessonEntry(id=spec.id, title=saved.title))
         manifest = Manifest(build=build, title=config.title, revision=config.revision.lower(), lessons=entries)
         payload = manifest.model_dump_json(indent=2)

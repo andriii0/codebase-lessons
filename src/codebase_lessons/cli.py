@@ -1,5 +1,6 @@
 import argparse
 import os
+import shlex
 import sqlite3
 import sys
 from collections.abc import Callable
@@ -10,8 +11,10 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 
 from .code_analysis import analyze_code
-from .code_analysis.models import CodeAnalysis
+from .code_analysis.models import CodeAnalysis, Record
 from .course_publishing import build_course, load_lesson, load_published_course
+from .generation import DEFAULT_PRESET
+from .generation_cli import add_preset, list_presets
 from .lesson_audio import SETTINGS, FishAudio, narrate_lesson, write_clip
 from .lesson_scripts import LessonScript, write_lesson_script
 from .model_client import OpenAIClient
@@ -68,7 +71,33 @@ def _build_client(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
     return OpenAIClient(base_url, model, api_key, args.response_format)
 
 
-def _write_json_atomic(command: str, output: Path, produce_json: Callable[[], str]) -> int:
+def _progress(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
+def _result(value: str | Path) -> None:
+    # Interactive users already see the result in the progress summary.
+    if not (sys.stdout.isatty() and sys.stderr.isatty()):
+        print(value)
+
+
+def _clock(seconds: float) -> str:
+    minutes, rest = divmod(round(seconds * 100), 6000)
+    return f"{minutes:02}:{rest // 100:02}.{rest % 100:02}"
+
+
+def _next(*args: str | Path) -> None:
+    def quote(arg: str | Path) -> str:
+        value = arg.as_posix() if isinstance(arg, Path) else arg
+        if os.name == "nt" and shlex.quote(value) != value:
+            return "'" + value.replace("'", "''") + "'"
+        return shlex.quote(value)
+
+    command = " ".join(quote(arg) for arg in args)
+    _progress(f"Next               codebase-lessons {command}")
+
+
+def _write_json_atomic[T: Record](output: Path, produce: Callable[[], T]) -> T:
     tmp = None
     try:
         if output.exists() and not output.is_file():
@@ -79,17 +108,14 @@ def _write_json_atomic(command: str, output: Path, produce_json: Callable[[], st
             mode="w", encoding="utf-8", dir=output.parent, delete=False
         ) as out:
             tmp = Path(out.name)
-            out.write(produce_json() + "\n")
+            result = produce()
+            out.write(result.model_dump_json(indent=2) + "\n")
         tmp.replace(output)
         tmp = None
-    except (ValueError, OSError) as exc:
-        print(f"{command}: {exc}", file=sys.stderr)
-        return 1
+        return result
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
-    print(output)
-    return 0
 
 
 def _narrate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -105,8 +131,10 @@ def _narrate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             if args.file and args.file.resolve() == output.resolve():
                 raise ValueError("Input and output must use different paths.")
             text = args.file.read_text(encoding="utf-8-sig") if args.file else args.text
+            _progress(f"Generating speech with Fish Audio ({fish.model})...")
             duration = write_clip(fish, fish.payload(text), output)
-            print(f"{output} ({duration:.2f} s)")
+            _progress(f"Audio saved        {output}  ({duration:.2f} s)")
+            _result(f"{output} ({duration:.2f} s)")
             return 0
 
         directory = args.output or Path("web/public/narration")
@@ -122,10 +150,28 @@ def _narrate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                 raise ValueError(f"Unknown lesson: {args.lesson}")
             lesson = load_lesson(args.course, manifest, entry)
         directory.mkdir(parents=True, exist_ok=True)
-        return _write_json_atomic(
-            "narrate", playback,
-            lambda: narrate_lesson(fish, lesson, directory).model_dump_json(indent=2),
-        )
+        total = len(lesson.scenes)
+        _progress(f"Generating lesson narration\n\nLesson             {lesson.title}\n"
+                  f"Provider           Fish Audio\nModel              {fish.model}\n"
+                  f"Preset             {lesson.preset}\nScenes             {total}\n")
+        generated: set[int] = set()
+
+        def generating(index: int) -> None:
+            generated.add(index)
+            _progress(f"[{index}/{total}] Scene {index}   Requesting Fish Audio...")
+
+        def completed(index: int, duration: float) -> None:
+            source = "Generated" if index in generated else "Cached"
+            _progress(f"[{index}/{total}] Scene {index}   {source:<10} {duration:6.2f} s")
+
+        result = _write_json_atomic(playback, lambda: narrate_lesson(
+            fish, lesson, directory, on_generate=generating, on_clip=completed,
+        ))
+        _progress(f"\nNarration complete\nTotal duration     {_clock(result.cues[-1].end)}\n"
+                  f"Generated          {len(generated)}\nCached             {total - len(generated)}\n"
+                  f"Audio directory    {directory}\nTimeline           {playback}")
+        _result(playback)
+        return 0
     except (ValueError, OSError) as exc:
         print(f"narrate: {exc}", file=sys.stderr)
         return 1
@@ -134,6 +180,8 @@ def _narrate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="codebase-lessons")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser("presets", help="List lesson generation presets")
 
     analyze = commands.add_parser(
         "analyze-code", help="Answer a question with cited source excerpts"
@@ -151,12 +199,15 @@ def main(argv: list[str] | None = None) -> int:
     write_script.add_argument("--analysis", type=Path, required=True, help="Path to code-analysis.json")
     write_script.add_argument("--objective", help="Learning objective (defaults to analysis question)")
     _add_provider_args(write_script)
+    add_preset(write_script)
     write_script.add_argument("--output", type=Path, default=Path("lesson-script.json"))
 
     build = commands.add_parser("build-course", help="Build and publish a course from a JSON config")
     build.add_argument("config", type=Path)
     build.add_argument("--output", type=Path, default=Path("build/course"))
     _add_provider_args(build)
+    add_preset(build)
+    build.add_argument("--fresh", action="store_true", help="Regenerate all analyses and scripts")
 
     serve = commands.add_parser("serve-course", help="Serve a published course and reader progress")
     serve.add_argument("course_dir", type=Path)
@@ -174,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
                          help="WAV file for text or file input, directory for a lesson")
 
     args = parser.parse_args(argv)
+    if args.command == "presets":
+        list_presets()
+        return 0
     if args.command == "narrate":
         return _narrate(narrate, args)
     if args.command == "serve-course":
@@ -194,29 +248,48 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "build-course":
         client.max_attempts = 3
         try:
-            manifest = build_course(args.config, args.output, client)
+            manifest = build_course(args.config, args.output, client, preset=args.preset,
+                                    fresh=args.fresh, progress=_progress)
         except (ValueError, OSError) as exc:
             print(f"build-course: {exc}", file=sys.stderr)
             return 1
-        print(f"Published {len(manifest.lessons)} lessons to {args.output} ({manifest.build})")
+        _progress(f"\nCourse published\nLessons            {len(manifest.lessons)}\n"
+                  f"Build directory    {args.output / 'builds' / manifest.build}\n"
+                  f"Current manifest   {args.output / 'current.json'}")
+        course = ("--course", args.output) if args.output != Path("build/course") else ()
+        _next("narrate", "--lesson", manifest.lessons[0].id, *course)
+        _result(f"Published {len(manifest.lessons)} lessons to {args.output} ({manifest.build})")
         return 0
 
-    if args.command == "analyze-code":
-        return _write_json_atomic(
-            "analyze-code",
-            args.output,
-            lambda: analyze_code(
-                args.repo, args.revision, args.question, args.files, client
-            ).model_dump_json(indent=2),
-        )
-
-    def _produce_lesson_script() -> str:
-        if args.output.exists() and args.analysis.samefile(args.output):
-            raise ValueError("--output must be a different file from --analysis.")
-        analysis = CodeAnalysis.model_validate_json(args.analysis.read_text(encoding="utf-8"))
-        return write_lesson_script(analysis, client, objective=args.objective).model_dump_json(indent=2)
-
-    return _write_json_atomic("write-lesson-script", args.output, _produce_lesson_script)
+    try:
+        if args.command == "analyze-code":
+            _progress(f"Analyzing code\nRevision           {args.revision[:12]}\n"
+                      f"Source files       {len(args.files)}\nModel              {client.model}")
+            analysis = _write_json_atomic(args.output, lambda: analyze_code(
+                args.repo, args.revision, args.question, args.files, client,
+            ))
+            _progress(f"Analysis complete\nClaims             {len(analysis.claims)}\n"
+                      f"Open questions     {len(analysis.open_questions)}\nAnalysis           {args.output}")
+            if analysis.claims:
+                _next("write-lesson-script", "--analysis", args.output)
+        else:
+            if args.output.exists() and args.analysis.samefile(args.output):
+                raise ValueError("--output must be a different file from --analysis.")
+            analysis = CodeAnalysis.model_validate_json(args.analysis.read_text(encoding="utf-8"))
+            preset = args.preset or DEFAULT_PRESET
+            _progress(f"Writing lesson script\nAnalysis           {args.analysis}\n"
+                      f"Preset             {preset}\nModel              {client.model}")
+            script = _write_json_atomic(args.output, lambda: write_lesson_script(
+                analysis, client, args.objective, preset,
+            ))
+            _progress(f"Script complete\nLesson             {script.title}\n"
+                      f"Scenes             {len(script.scenes)}\nScript             {args.output}")
+            _next("narrate", "--script", args.output)
+    except (ValueError, OSError) as exc:
+        print(f"{args.command}: {exc}", file=sys.stderr)
+        return 1
+    _result(args.output)
+    return 0
 
 
 if __name__ == "__main__":

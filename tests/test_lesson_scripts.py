@@ -372,7 +372,7 @@ def test_cli_write_script_rejects_bad_analysis_without_touching_output(
 
 
 def test_cli_write_lesson_script_through_compatible_server(
-    sample_analysis, tmp_path, monkeypatch, model_server
+    sample_analysis, tmp_path, monkeypatch, model_server, capsys
 ):
     analysis_path = tmp_path / "code-analysis.json"
     analysis_path.write_text(sample_analysis.model_dump_json(), encoding="utf-8")
@@ -389,10 +389,15 @@ def test_cli_write_lesson_script_through_compatible_server(
         str(analysis_path),
         "--objective",
         "Teach early break",
+        "--preset", "deep-dive",
         "--output",
         str(output),
     ]
     assert main(args) == 0
+    report = capsys.readouterr()
+    assert report.out.strip() == str(output)
+    assert "Script complete" in report.err and "narrate --script" in report.err
+    assert "writer-key" not in report.err
     saved = output.read_bytes()
     before_failure = set(output.parent.iterdir())
     assert main([*args, "--response-format", "json_object"]) == 1
@@ -410,5 +415,7 @@ def test_cli_write_lesson_script_through_compatible_server(
 
     reloaded = LessonScript.model_validate_json(saved.decode("utf-8"))
     assert reloaded.objective == "Teach early break"
+    assert reloaded.preset == "deep-dive"
+    assert "180-300 seconds" in body["messages"][0]["content"]
     assert [scene.id for scene in reloaded.scenes] == ["S1", "S2"]
     assert [claim.id for claim in reloaded.claims] == ["C1", "C2"]
