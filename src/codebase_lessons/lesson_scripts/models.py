@@ -4,8 +4,12 @@ from typing import Literal, Self
 from pydantic import Field, model_validator
 
 from ..code_analysis.models import Claim, Record, Text
+from ..generation import DEFAULT_PRESET, Preset
 
-VisualType = Literal["code_trace", "step_table", "formula"]
+VisualType = Literal[
+    "code_trace", "step_table", "formula", "hook", "context", "prediction",
+    "counter", "data_flow", "architecture", "comparison", "recap",
+]
 
 
 def _require_unique_values(values: list[str], label: str, *, case_insensitive: bool = False) -> None:
@@ -44,11 +48,26 @@ def _transcript(narration: str) -> str:
     return transcript
 
 
-class DraftScene(Record):
+class VisualSpec(Record):
     cue: Text
-    narration: Text
     visual_type: VisualType
     visible_values: list[Text] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_visual_size(self) -> Self:
+        limits = {
+            "hook": (1, 2), "recap": (1, 2), "comparison": (2, 2), "prediction": (2, 2),
+            "counter": (1, 3), "context": (1, 3), "data_flow": (2, 4), "architecture": (2, 4),
+        }
+        if self.visual_type in limits:
+            low, high = limits[self.visual_type]
+            if not low <= len(self.visible_values) <= high:
+                raise ValueError(f"{self.visual_type} expects {low} to {high} visible values.")
+        return self
+
+
+class DraftScene(VisualSpec):
+    narration: Text
     claim_ids: list[Text] = Field(min_length=1)
 
 
@@ -90,6 +109,8 @@ class ClarificationTopic(DraftClarificationTopic):
 
 
 class LessonScript(Record):
+    format_version: Literal[1, 2] = 1
+    preset: Preset = DEFAULT_PRESET
     revision: str
     files: list[str]
     source_question: Text

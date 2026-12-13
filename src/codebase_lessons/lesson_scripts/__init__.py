@@ -1,6 +1,7 @@
 """Turn a validated CodeAnalysis into a source-grounded lesson script."""
 
 from ..code_analysis.models import CodeAnalysis
+from ..generation import DEFAULT_PRESET, Preset
 from ..model_client import ChatClient
 from .models import (
     ClarificationTopic,
@@ -27,6 +28,7 @@ def write_lesson_script(
     analysis: CodeAnalysis,
     client: ChatClient,
     objective: str | None = None,
+    preset: Preset = DEFAULT_PRESET,
 ) -> LessonScript:
     target_objective = (analysis.question if objective is None else objective).strip()
     if not target_objective:
@@ -35,7 +37,7 @@ def write_lesson_script(
         raise ValueError("Cannot write a lesson script without cited claims.")
 
     response = client.complete(
-        build_messages(analysis, target_objective),
+        build_messages(analysis, target_objective, preset),
         "lesson_script",
         LessonScriptDraft.model_json_schema(),
     )
@@ -53,6 +55,7 @@ def write_lesson_script(
         referenced_ids.update(section["claim_ids"])
 
     return LessonScript(
+        format_version=2, preset=preset,
         revision=analysis.revision,
         files=analysis.files,
         source_question=analysis.question,

@@ -124,6 +124,7 @@ def test_write_lesson_script_builds_self_contained_script(sample_analysis):
     client = FixedClient(draft)
     script = write_lesson_script(sample_analysis, client)
 
+    assert script.format_version == 2
     assert script.revision == sample_analysis.revision
     assert script.files == ["paint.py"]
     assert script.source_question == sample_analysis.question
@@ -278,6 +279,21 @@ def test_prompt_keeps_claims_and_open_questions_in_user_data(sample_analysis):
     assert payload["source_question"] == sample_analysis.question
     assert payload["claims"] == [claim.model_dump(mode="json") for claim in sample_analysis.claims]
     assert payload["open_questions"] == sample_analysis.open_questions
+
+
+@pytest.mark.parametrize("kind", [
+    "hook", "context", "counter", "prediction", "data_flow", "architecture", "comparison", "recap",
+])
+def test_story_visuals_are_prompted_and_validated(sample_analysis, kind):
+    system, _ = build_messages(sample_analysis, "Explain the choice")
+    assert f'"{kind}"' in system["content"]
+    draft = valid_draft()
+    scene = draft["scenes"][0]
+    scene.update(visual_type=kind, visible_values=["Blue", "Green"])
+    assert write_lesson_script(sample_analysis, FixedClient(draft)).scenes[0].visual_type == kind
+    scene["visible_values"] *= 3
+    with pytest.raises(ValidationError, match=kind):
+        LessonScriptDraft.model_validate(draft)
 
 
 def test_system_prompt_example_fits_draft_schema(sample_analysis):

@@ -2,13 +2,15 @@
 
 Write for one listener. Sound like a warm, attentive colleague walking through a problem together. Give the listener a reason to predict the next step. Let the evidence settle the question.
 
-## Organize the explanation
+## Build the story before directing the voice
 
-- Open on a concrete choice, input, or surprising result supported by the source. Skip greetings and promises about what the lesson will cover.
-- Give each scene one job. Name the relevant state, show what changes it, then say what the change means. Carry the last meaningful value into the next scene. Vary this pattern when a single sentence explains the step.
-- For a code trace, say which condition fires and what runs next. For a table, follow the row that changes the decision. For a formula, name the units, substitute the values and interpret the result.
-- End on the exact answer or a rule the listener can apply. Preserve exceptions, negations, uncertainty and the difference between “can” and “always”.
-- Prefer short breath groups, active verbs and natural contractions. Alternate a short question with a fuller explanation. Read the draft aloud mentally. Split a sentence if a listener must remember several clauses to understand the verb. Use roughly 130–150 spoken English words per minute for planning. Recorded timing takes precedence.
+- Choose a single question a new viewer could answer after one viewing. Draft its one-sentence answer first. Use one concrete example and move secondary mechanisms to follow-up topics. Keep every condition needed for the answer to be true.
+- Open with a familiar situation and a question in the first two short sentences. Give the viewer something to predict. Start with the problem the code solves. Only start with source code when the line itself is the puzzle. Skip greetings, teasers and generic promises.
+- Explain the project's role in plain language before using a function name. Define technical terms when the listener needs them. Use a single spoken spelling for each acronym across recordings. Keep the original identifier on screen.
+- Give each scene a distinct job. Move from context to a decision, then trace its effect and reveal the result. Combine jobs in short formats. Use only the steps needed to answer the question. A simple answer can arrive early.
+- Pair every visual change with a short spoken sentence in the same order. For code, explain the consequence of a line. For a table, follow the row that changes the decision. For a formula, state the units and interpret the result. Avoid reading labels verbatim.
+- Close with the answer in the same units as the opening question. Include the assumption that matters most. End there. A list of exceptions belongs in a clarification unless it changes the answer.
+- Read the untagged script aloud. Split sentences with several conditions. Check the arithmetic, scope and units, the first visual against the question, and the final words against the prediction. Keep the recording within its format's time budget without padding.
 
 ## Direct the voice
 
