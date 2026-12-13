@@ -92,6 +92,61 @@ def test_interactive_config_builds_course(snapshot_repo, tmp_path, model_server,
     assert [entry.id for entry in load_manifest(root).lessons] == ["lesson-1", "lesson-2"]
 
 
+def test_create_course_saves_config_and_publishes(snapshot_repo, model_server, monkeypatch, capsys):
+    repo, revision = snapshot_repo
+    replies, requests = model_server
+    replies.extend(model_replies("Paint"))
+    monkeypatch.setattr("builtins.input", Mock(side_effect=[
+        "Colours", "Which colour?", "paint.py", "", "Find the colour", "", "2",
+    ]))
+    assert main(["create-course", "--repo", str(repo), "--model", "test"]) == 0
+    config = CourseConfig.model_validate_json(Path("course.json").read_bytes())
+    assert config.revision == revision and config.preset == "shorts"
+    root = Path("build/course")
+    manifest = load_manifest(root)
+    assert len(requests) == 2 and "Lesson format: shorts" in requests[1][2]["messages"][0]["content"]
+    lesson = root / "builds" / manifest.build / "lesson-lesson-1"
+    assert (lesson / "code-analysis.json").is_file()
+    assert json.loads((lesson / "lesson-script.json").read_bytes())["objective"] == "Find the colour"
+    assert "narrate --lesson lesson-1" in capsys.readouterr().err
+
+
+def test_create_course_keeps_config_on_failure(snapshot_repo, model_server, monkeypatch, capsys):
+    repo, _ = snapshot_repo
+    replies, requests = model_server
+    replies.append({"claims": [], "open_questions": ["Unknown"]})
+    prompt = Mock(side_effect=["Colours", "Which colour?", "paint.py", "", "", ""])
+    monkeypatch.setattr("builtins.input", prompt)
+    config = Path("saved specs/course.json")
+    root = Path("new course")
+    args = ["create-course", "--repo", str(repo), "--model", "test", "--preset", "beginner",
+            "--config", str(config), "--output", str(root)]
+    assert main(args) == 1
+    assert len(requests) == 1 and not (root / "current.json").exists()
+    assert "build-course 'saved specs/course.json' --output 'new course'" in capsys.readouterr().err
+    saved = config.read_bytes()
+    assert CourseConfig.model_validate_json(saved).preset == "beginner"
+    prompt.reset_mock()
+    assert main(args) == 1
+    prompt.assert_not_called()
+    assert config.read_bytes() == saved and len(requests) == 1
+    replies.extend(model_replies("Paint"))
+    assert main(["build-course", str(config), "--model", "test", "--output", str(root)]) == 0
+    assert load_manifest(root).lessons[0].title == "Paint"
+
+
+def test_create_course_cancels_before_generation(snapshot_repo, model_server, monkeypatch):
+    repo, _ = snapshot_repo
+    _, requests = model_server
+    monkeypatch.setattr("builtins.input", Mock(side_effect=KeyboardInterrupt))
+    args = ["create-course", "--repo", str(repo), "--model", "test"]
+    assert main(args) == 1
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--config", "build/course/current.json"])
+    assert exc.value.code == 2
+    assert not Path("course.json").exists() and not Path("build").exists() and not requests
+
+
 def test_interactive_config_preserves_output_on_cancel_or_collision(snapshot_repo, tmp_path, monkeypatch):
     repo, _ = snapshot_repo
     monkeypatch.chdir(tmp_path)

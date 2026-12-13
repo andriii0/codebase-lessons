@@ -12,6 +12,7 @@ from dotenv import dotenv_values
 
 from .code_analysis import analyze_code
 from .code_analysis.models import CodeAnalysis, Record
+from .course_config_cli import add_wizard_args, run_wizard
 from .course_publishing import build_course, load_lesson, load_published_course
 from .generation import DEFAULT_PRESET
 from .generation_cli import add_preset, list_presets
@@ -205,12 +206,16 @@ def main(argv: list[str] | None = None) -> int:
     add_preset(write_script)
     write_script.add_argument("--output", type=Path, default=Path("lesson-script.json"))
 
-    build = commands.add_parser("build-course", help="Build and publish a course from a JSON config")
+    create = commands.add_parser("create-course", help="Configure a new course interactively and build its lessons")
+    add_wizard_args(create, "--config")
+    build = commands.add_parser("build-course", help="Build and publish a course from a saved JSON config")
     build.add_argument("config", type=Path)
-    build.add_argument("--output", type=Path, default=Path("build/course"))
-    _add_provider_args(build)
     add_preset(build)
-    build.add_argument("--fresh", action="store_true", help="Regenerate all analyses and scripts")
+    for course_parser in (create, build):
+        course_parser.add_argument("--output", type=Path, default=Path("build/course"),
+                                   help="Publish course to this directory (default: build/course)")
+        _add_provider_args(course_parser)
+        course_parser.add_argument("--fresh", action="store_true", help="Regenerate all analyses and scripts")
 
     serve = commands.add_parser("serve-course", help="Serve a published course and reader progress")
     serve.add_argument("course_dir", type=Path)
@@ -267,13 +272,21 @@ def main(argv: list[str] | None = None) -> int:
 
     subparser = commands.choices[args.command]
     client = _build_client(subparser, args)
-    if args.command == "build-course":
+    if args.command in ("create-course", "build-course"):
+        if args.command == "create-course":
+            if args.config.resolve() in (args.output.resolve(), (args.output / "current.json").resolve()):
+                create.error("Choose a config path separate from the course directory and current.json.")
+            if not run_wizard(args, args.command):
+                return 1
+            _progress(f"Config saved       {args.config}")
         client.max_attempts = 3
         try:
             manifest = build_course(args.config, args.output, client, preset=args.preset,
                                     fresh=args.fresh, progress=_progress)
         except (ValueError, OSError) as exc:
-            print(f"build-course: {exc}", file=sys.stderr)
+            print(f"{args.command}: {exc}", file=sys.stderr)
+            if args.command == "create-course":
+                _next("build-course", args.config, "--output", args.output)
             return 1
         _progress(f"\nCourse published\nLessons            {len(manifest.lessons)}\n"
                   f"Build directory    {args.output / 'builds' / manifest.build}\n"

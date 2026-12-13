@@ -68,22 +68,33 @@ def _create_config(repo: Path, revision: str, output: Path, args: argparse.Names
         raise
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Create a build-course JSON config interactively.")
+def add_wizard_args(parser: argparse.ArgumentParser, config_flag: str) -> None:
     parser.add_argument("--repo", type=Path, required=True, help="Local Git repository")
     parser.add_argument("--revision", default="HEAD", help="Commit, branch or tag (default: HEAD)")
-    parser.add_argument("--output", type=Path, default=Path("course.json"), help="New config path (default: course.json)")
+    parser.add_argument(config_flag, dest="config", type=Path, default=Path("course.json"),
+                        help="New config path (default: course.json)")
     add_preset(parser)
-    args = parser.parse_args(argv)
+
+
+def run_wizard(args: argparse.Namespace, command: str) -> bool:
     try:
-        _create_config(args.repo, args.revision, args.output, args)
+        _create_config(args.repo, args.revision, args.config, args)
     except (EOFError, KeyboardInterrupt):
         print("\nCourse creation cancelled.", file=sys.stderr)
-        return 1
+        return False
     except (OSError, ValueError) as exc:
-        print(f"create-course-config: {exc}", file=sys.stderr)
+        print(f"{command}: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Create a build-course JSON config interactively.")
+    add_wizard_args(parser, "--output")
+    args = parser.parse_args(argv)
+    if not run_wizard(args, "create-course-config"):
         return 1
-    print(f"Saved {args.output}")
+    print(f"Saved {args.config}")
     return 0
 
 

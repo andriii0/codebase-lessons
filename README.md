@@ -75,17 +75,19 @@ codebase-lessons write-lesson-script --analysis code-analysis.json --preset shor
 codebase-lessons build-course course.json --preset beginner
 ```
 
-The course wizard saves one `preset` for all lessons. A command-line selection applies to that build only. Earlier files without a preset use `microlearning`. New scripts use format version 2. Speech speed comes from the preset. Older scripts keep their original speeds and graphite theme so matching recordings remain reusable.
+The course wizard saves one `preset` for all lessons. A `build-course --preset` override applies to that build only. Earlier files without a preset use `microlearning`. New scripts use format version 2. Speech speed comes from the preset. Older scripts keep their original speeds and graphite theme so matching recordings remain reusable.
 
 ### Publish and read a course
 
-To create a course interactively, run:
+With the model configured, create a course and generate the lesson scripts in one command.
 
 ```bash
-create-course-config --repo /path/to/repo --output course.json
+codebase-lessons create-course --repo /path/to/repo
 ```
 
-Enter the title, then each lesson's question, source paths (one per line) and optional learning objective. Press Enter at the next question, then choose a format by number or name. Enter accepts the default. Pass `--preset` to skip the format prompt. The wizard assigns lesson IDs in order and pins the repository's current commit. Use `--revision` to choose another commit, branch or tag. Creating the config requires only local Git access. To generate the lessons, run `codebase-lessons build-course course.json` with the model configured.
+Enter the title, then each lesson's question, source paths (one per line) and optional learning objective. Press Enter at the next question, then choose a format by number or name. Enter accepts the default. Pass `--preset` to skip the format prompt. The wizard assigns lesson IDs in order and pins the repository's current commit. Use `--revision` to choose another commit, branch or tag. The wizard saves a new `course.json`, then analyzes the code, writes the scripts and publishes the course in `build/course`. Narration and video export are separate steps.
+
+Use `--config` for another config file and `--output` for another publishing directory. The wizard never overwrites an existing config. To retry a failed build or rebuild an existing course, run `codebase-lessons build-course course.json`. To save a config offline without generating lessons, use `create-course-config --repo /path/to/repo`.
 
 The [SUE pilot configuration](examples/sue-course.json) specifies the source revision, questions and lesson order. Its `repo` path is relative to the configuration file and assumes a sibling checkout named `sue-ai-infra`.
 
