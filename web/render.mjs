@@ -1,4 +1,5 @@
 import {readFile} from "node:fs/promises";
+import {availableParallelism} from "node:os";
 import {join, resolve} from "node:path";
 import {bundle} from "@remotion/bundler";
 import {renderMedia, selectComposition} from "@remotion/renderer";
@@ -25,7 +26,7 @@ async function render(stage, browserExecutable) {
     audioCodec: "aac",
     pixelFormat: "yuv420p",
     outputLocation: join(stage, "lesson.mp4"),
-    concurrency: 3,
+    concurrency: Math.min(3, availableParallelism()),
     onProgress: ({progress}) => {
       const percent = Math.floor(progress * 10) * 10;
       if (percent > last) {
