@@ -1,4 +1,5 @@
 import json
+import struct
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -41,6 +42,36 @@ def test_free_model_and_text_file(send):
     assert json.loads(sent.data) == {
         "text": "Тест", "reference_id": "voice-one", "format": "wav", "latency": "normal",
     }
+
+
+def streamed_wav(data):
+    # Fish Audio streams PCM with placeholder RIFF and data lengths.
+    header = bytearray(data[:44])
+    struct.pack_into("<I", header, 4, 0xFFFFFF24)
+    struct.pack_into("<I", header, 40, 0xFFFFFF00)
+    return bytes(header) + data[44:]
+
+
+def test_narrate_finalizes_stream_lengths_without_changing_samples(send, capsys):
+    audio = wav(1.25)[:44] + bytes(range(250)) * 80
+    send.return_value = BytesIO(streamed_wav(audio))
+    assert main(["narrate", "--text", "Hello"]) == 0
+    assert Path("speech.wav").read_bytes() == audio
+    assert "1.25 s" in capsys.readouterr().out
+    send.assert_called_once()
+
+
+@pytest.mark.parametrize("data", [
+    streamed_wav(wav(0)),
+    streamed_wav(wav()[:-1]),
+    streamed_wav(wav())[:40] + wav()[40:-2],  # Only the outer length is a placeholder.
+])
+def test_invalid_stream_preserves_previous_clip(send, data):
+    target = Path("speech.wav")
+    target.write_bytes(wav(2))
+    send.return_value = BytesIO(data)
+    assert main(["narrate", "--text", "Hello"]) == 1
+    assert target.read_bytes() == wav(2)
 
 
 @pytest.mark.parametrize("name,value", [

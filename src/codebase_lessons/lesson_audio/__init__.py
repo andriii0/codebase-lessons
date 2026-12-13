@@ -50,13 +50,34 @@ class FishAudio:
         })
         try:
             with build_opener(_NoRedirect()).open(request, timeout=180) as response:
-                return response.read()
+                return _finalize_streamed_wav(response.read())
         except HTTPError as exc:
             with exc:
                 detail = _http_error_detail(exc, self.api_key)
             raise ValueError(f"Fish Audio HTTP {exc.code}: {detail or responses.get(exc.code, 'Request failed')}") from None
         except (URLError, HTTPException, OSError) as exc:
             raise ValueError(f"Fish Audio request failed ({type(exc).__name__}).") from None
+
+
+def _finalize_streamed_wav(data: bytes) -> bytes:
+    # Fish Audio uses these placeholder lengths for its streamed 16-bit PCM WAV.
+    # Leave ordinary WAVs alone so wav_duration can still detect truncated files.
+    if (len(data) < 44 or data[:4] != b"RIFF" or data[8:16] != b"WAVEfmt "
+            or data[36:40] != b"data" or struct.unpack_from("<I", data, 4)[0] != 0xFFFFFF24
+            or struct.unpack_from("<I", data, 40)[0] != 0xFFFFFF00):
+        return data
+
+    fmt_size, encoding, channels = struct.unpack_from("<IHH", data, 16)
+    block_size, bits = struct.unpack_from("<HH", data, 32)
+    if (fmt_size, encoding, bits) != (16, 1, 16) or not channels or block_size != 2 * channels:
+        raise ValueError("Invalid streamed Fish Audio WAV format.")
+    if len(data) == 44 or (len(data) - 44) % block_size:
+        raise ValueError("Empty or incomplete Fish Audio WAV.")
+
+    result = bytearray(data)
+    struct.pack_into("<I", result, 4, len(data) - 8)
+    struct.pack_into("<I", result, 40, len(data) - 44)
+    return bytes(result)
 
 
 def wav_duration(data: bytes) -> float:
