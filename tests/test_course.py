@@ -111,6 +111,33 @@ def test_create_course_saves_config_and_publishes(snapshot_repo, model_server, m
     assert "narrate --lesson lesson-1" in capsys.readouterr().err
 
 
+def test_course_repairs_oversized_hook_without_repeating_analysis(snapshot_repo, model_server, monkeypatch, capsys):
+    repo, _ = snapshot_repo
+    replies, requests = model_server
+    analysis, draft = model_replies("Paint")
+    hook = draft["scenes"][0]
+    hook.update(visual_type="hook", visible_values=["Paint", "One swatch", "Which colour?"],
+                narration="One swatch. Which colour?")
+    values = ["One swatch", "Which colour?"]
+    replies.extend([analysis, draft, {"visible_values": [values]}])
+    monkeypatch.setattr("builtins.input", Mock(side_effect=[
+        "Colours", "Which colour?", "paint.py", "", "Find the colour", "", "1",
+    ]))
+
+    assert main(["create-course", "--repo", str(repo), "--model", "test"]) == 0
+    assert "Correcting" in capsys.readouterr().err
+    assert [body["response_format"]["json_schema"]["name"] for _, _, body in requests] == [
+        "code_analysis", "lesson_script", "visual_corrections",
+    ]
+    prompt = requests[-1][2]["messages"][-1]["content"]
+    assert "hook expects 1 to 2" in prompt and "Which colour?" in prompt
+    assert draft["worked_example"]["prompt"] not in prompt
+    root = Path("build/course")
+    lesson = root / "builds" / load_manifest(root).build / "lesson-lesson-1"
+    saved = json.loads((lesson / "lesson-script.json").read_bytes())
+    assert saved["scenes"] == [dict(hook, id="S1", visible_values=values)]
+
+
 def test_create_course_keeps_config_on_failure(snapshot_repo, model_server, monkeypatch, capsys):
     repo, _ = snapshot_repo
     replies, requests = model_server

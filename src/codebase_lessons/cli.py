@@ -315,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
             _progress(f"Writing lesson script\nAnalysis           {args.analysis}\n"
                       f"Preset             {preset}\nModel              {client.model}")
             script = _write_json_atomic(args.output, lambda: write_lesson_script(
-                analysis, client, args.objective, preset,
+                analysis, client, args.objective, preset, progress=_progress,
             ))
             _progress(f"Script complete\nLesson             {script.title}\n"
                       f"Scenes             {len(script.scenes)}\nScript             {args.output}")

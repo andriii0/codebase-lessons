@@ -48,6 +48,14 @@ def _transcript(narration: str) -> str:
     return transcript
 
 
+class VisualValueCountError(ValueError):
+    """The selected layout cannot display this number of values."""
+
+
+class VisualCorrections(Record):
+    visible_values: list[list[Text]]
+
+
 class VisualSpec(Record):
     cue: Text
     visual_type: VisualType
@@ -62,7 +70,7 @@ class VisualSpec(Record):
         if self.visual_type in limits:
             low, high = limits[self.visual_type]
             if not low <= len(self.visible_values) <= high:
-                raise ValueError(f"{self.visual_type} expects {low} to {high} visible values.")
+                raise VisualValueCountError(f"{self.visual_type} expects {low} to {high} visible values.")
         return self
 
 

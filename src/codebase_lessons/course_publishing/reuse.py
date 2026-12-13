@@ -56,7 +56,7 @@ def build_lesson(
     script = _load(previous, "lesson-script.json", script_key, LessonScript)
     if script is None:
         progress("  Script     Generating...")
-        script = write_lesson_script(analysis, client, objective, preset)
+        script = write_lesson_script(analysis, client, objective, preset, progress=progress)
     else:
         progress("  Script     Cached")
 

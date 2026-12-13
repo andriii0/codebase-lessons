@@ -1,6 +1,7 @@
 import json
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
@@ -239,8 +240,36 @@ def _mutate_draft(mutator) -> dict:
 )
 def test_write_lesson_script_rejects_invalid_drafts(sample_analysis, mutator, match):
     draft = _mutate_draft(mutator)
+    client = FixedClient(draft)
     with pytest.raises(ValueError, match=match):
-        write_lesson_script(sample_analysis, FixedClient(draft))
+        write_lesson_script(sample_analysis, client)
+    assert client.calls == 1
+
+
+@pytest.mark.parametrize(("values", "message"), [
+    ([["still", "too", "many"]], "hook expects 1 to 2"),
+    ([], "Expected visual corrections for 1 scene"),
+])
+def test_visual_correction_is_bounded_and_revalidated(sample_analysis, values, message):
+    draft = valid_draft()
+    draft["scenes"][0].update(visual_type="hook", visible_values=["one", "two", "three"])
+    client = Mock(model="writer-model")
+    client.complete.side_effect = [json.dumps(draft), json.dumps({"visible_values": values})]
+    with pytest.raises(ValueError, match=message):
+        write_lesson_script(sample_analysis, client)
+    assert client.complete.call_count == 2
+
+
+def test_bad_layouts_share_one_request_and_keep_scene_order(sample_analysis):
+    draft = valid_draft()
+    draft["scenes"][0].update(visual_type="hook", visible_values=["one", "two", "three"])
+    draft["scenes"][1].update(visual_type="comparison", visible_values=["blue"])
+    values = [["Which swatch?"], ["Blue passes", "Red fails"]]
+    client = Mock(model="writer-model")
+    client.complete.side_effect = [json.dumps(draft), json.dumps({"visible_values": values})]
+    script = write_lesson_script(sample_analysis, client)
+    assert [scene.visible_values for scene in script.scenes] == values
+    assert client.complete.call_count == 2
 
 
 def test_saved_lesson_script_reload_validation(sample_analysis):
