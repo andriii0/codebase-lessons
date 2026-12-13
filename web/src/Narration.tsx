@@ -1,31 +1,12 @@
-import {Html5Audio, Sequence, useVideoConfig} from "remotion";
+import {Html5Audio, Sequence, staticFile} from "remotion";
+import {frameAt, type Cue} from "./timeline";
 
-export type Cue = {
-  scene_id: string;
-  narration: string;
-  audio: string;
-  start: number;
-  end: number;
-};
-
-export type Playback = {
-  title: string;
-  model: string;
-  cues: Cue[];
-};
-
-// Round absolute timestamps to avoid accumulating rounding errors between scenes.
-export function frameAt(seconds: number, fps: number) {
-  return Math.round(seconds * fps);
-}
-
-export function Narration({cues, baseUrl}: {cues: Cue[]; baseUrl: string}) {
-  const {fps} = useVideoConfig();
+export function Narration({cues}: {cues: Cue[]}) {
   return cues.map((cue) => {
-    const from = frameAt(cue.start, fps);
+    const from = frameAt(cue.start);
     return (
-      <Sequence key={cue.scene_id} from={from} durationInFrames={frameAt(cue.end, fps) - from}>
-        <Html5Audio src={new URL(cue.audio, baseUrl).href} pauseWhenBuffering />
+      <Sequence key={cue.scene_id} from={from} durationInFrames={frameAt(cue.end) - from}>
+        <Html5Audio src={staticFile("narration/" + cue.audio)} pauseWhenBuffering />
       </Sequence>
     );
   });
