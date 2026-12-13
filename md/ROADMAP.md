@@ -165,6 +165,17 @@ Freeze the pilot lessons and run the independent reviewer harness in `evaluation
 
 ## Future ideas
 
+### Executable code reconstruction
+
+Extend the [GPU reconstruction pilot](software-quality-gpu-reconstruction.md) by asking the reviewer to implement a Python function from the lesson, documentation or task alone. Give each condition the same function signature and output contract. Freeze each implementation before revealing any test inputs. The current benchmark asks the model to predict outputs in JSON. In the new test, the runner will call the generated function on fresh cases and compare its return values with the reference implementation.
+
+Run generated code in isolation with no network, credentials or repository access and enforce time and memory limits. Report execution failures separately from incorrect values. Keep the existing prediction scores as a baseline and the four pilot cases as regression checks.
+
+### Vox-inspired animation in Remotion
+
+Compare the [second lesson's paper layout](second-generation-results.md#next-comparison) with a version that animates the calculation. Keep the GPU price and token rate visible, move them into the equation and reveal the result with the narration. Hold the script, voice and speed constant. Measure whether viewers can apply the formula to a new example and explain the full-utilization assumption. Record completion and visual preference separately.
+
+
 ### Split-screen evaluation
 
 After one full-screen lesson meets the Step 10 criteria, [compare it with a vertical 50/50 layout](plans/split-screen-evaluation.md). Measure viewing completion, distraction and the ability to recall and apply the lesson separately. Keep the experiment independent of course generation.
