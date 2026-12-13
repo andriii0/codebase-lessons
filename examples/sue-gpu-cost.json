@@ -1,0 +1,16 @@
+{
+  "preset": "microlearning",
+  "title": "Understanding GPU Benchmarking",
+  "repo": "../../sue-ai-infra",
+  "revision": "6ef176322cd4ffa37f43674a75ec4bb3cd7d45b2",
+  "lessons": [
+    {
+      "id": "lesson-1",
+      "question": "How does SUE calculate GPU costs?",
+      "files": [
+        "benchmark/gpu/evidence.py"
+      ],
+      "objective": "Understand how GPU pricing and capacity affect inference costs."
+    }
+  ]
+}
