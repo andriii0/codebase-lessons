@@ -9,3 +9,5 @@ __pycache__/
 /lesson-script.json
 .env
 /speech.wav
+*.mp4
+/course.json

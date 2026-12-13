@@ -156,6 +156,7 @@ def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch, capsys):
     reused = capsys.readouterr().err
     assert "Generated          0" in reused and "Cached             2" in reused
     assert "Requesting Fish Audio" not in reused
+    assert "codebase-lessons render --out build/script.mp4" in reused
     assert [json.loads(c.args[0].data)["text"] for c in send.call_args_list] == ["red", "blue", "blue"]
     first = Playback.model_validate_json(manifest.read_bytes())
     assert [(cue.start, cue.end) for cue in first.cues] == [(0, 1.25), (1.25, 3.25)]
@@ -213,3 +214,9 @@ def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch, capsys):
             assert json.loads(send.call_args.args[0].data)["prosody"] == {"speed": speed}
         playback = Playback.model_validate_json(manifest.read_bytes())
         assert (playback.preset, playback.theme) == (preset, theme)
+
+    capsys.readouterr()
+    assert main([*args, "--out", "my lesson"]) == 0
+    custom = capsys.readouterr()
+    assert "render --playback 'my lesson/playback.json' --out build/script.mp4" in custom.err
+    assert custom.out.strip() == str(Path("my lesson/playback.json"))

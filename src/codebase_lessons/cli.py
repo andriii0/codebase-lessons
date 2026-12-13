@@ -170,6 +170,9 @@ def _narrate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         _progress(f"\nNarration complete\nTotal duration     {_clock(result.cues[-1].end)}\n"
                   f"Generated          {len(generated)}\nCached             {total - len(generated)}\n"
                   f"Audio directory    {directory}\nTimeline           {playback}")
+        target = Path("build") / f"{args.lesson or args.script.stem}.mp4"
+        source = ("--playback", playback) if args.output else ()
+        _next("render", *source, "--out", target)
         _result(playback)
         return 0
     except (ValueError, OSError) as exc:
@@ -224,9 +227,28 @@ def main(argv: list[str] | None = None) -> int:
     narrate.add_argument("--output", "--out", type=Path,
                          help="WAV file for text or file input, directory for a lesson")
 
+    render = commands.add_parser("render", help="Export a narrated lesson to MP4 with Remotion")
+    render.add_argument("--playback", type=Path, default=Path("web/public/narration/playback.json"),
+                        help="Playback manifest from narrate, alongside its WAV files")
+    render.add_argument("--output", "--out", type=Path, default=Path("build/lesson.mp4"))
+    render.add_argument("--browser-executable", type=Path, help="Use an installed Chromium executable")
+
     args = parser.parse_args(argv)
     if args.command == "presets":
         list_presets()
+        return 0
+    if args.command == "render":
+        from .lesson_video import render_video
+
+        try:
+            _progress(f"Exporting MP4\nChecking timeline  {args.playback}")
+            rendered = render_video(args.playback, args.output, args.browser_executable)
+        except (ValueError, OSError) as exc:
+            print(f"render: {exc}", file=sys.stderr)
+            return 1
+        _progress(f"Export complete\nTotal duration     {_clock(rendered.cues[-1].end)}\n"
+                  f"Video              {args.output}")
+        _result(args.output)
         return 0
     if args.command == "narrate":
         return _narrate(narrate, args)
