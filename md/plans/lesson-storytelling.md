@@ -10,7 +10,7 @@ Turn one supported question into a short, understandable story with a matching f
 - [x] Set speech rate and visual identity through presets. Extend the existing scene vocabulary across script validation, playback, preview and export.
 - [x] Pair visual changes with spoken phrases where possible. Retain deterministic seeking, a fallback for older scripts and reduced motion.
 - [x] Run offline Python and web tests, build the player, inspect landscape and portrait scenes and check an MP4 export. Use isolated fixtures for rendering.
-- [ ] Review a newly narrated lesson for factual accuracy, clarity, pronunciation and timing before scaling up.
+- [x] Review the [second narrated lesson](../second-generation-results.md) for factual accuracy, clarity, pronunciation and timing. The calculation is correct. The project context and pacing during the formula remain open for comparison.
 
 ## Separate follow-up
 

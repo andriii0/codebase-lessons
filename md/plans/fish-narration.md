@@ -8,4 +8,4 @@ Generate a WAV from text or a validated lesson, then preview scene narration in 
 
 Offline acceptance covers request construction, failure recovery and cache reuse in pytest, a TypeScript and Vite build, and a two-scene playback check in the browser.
 
-- [ ] Generate a live clip with a configured Fish account and voice ID, then audition the full lesson.
+- [x] Generate a live clip with a configured Fish account and voice ID, then audition the full lesson.

@@ -6,7 +6,7 @@
 
 | Stage | Result |
 | --- | --- |
-| Course setup | One English lesson in [Understanding GPU Benchmarking](../examples/sue-gpu-cost.json). The author chose the question, objective and source file in the CLI. |
+| Course setup | One English lesson in [Understanding GPU Benchmarking](../examples/sue-gpu-cost.json), configured interactively in the CLI with the question, objective and source file. |
 | Source analysis | Five claims, ten cited excerpts and one open question about the origin and coverage of the hourly price. |
 | Script | Four scenes, 219 spoken words, one worked example and three follow-up topics. The `microlearning` preset targets 3–6 scenes and 60–120 seconds. |
 | Narration | Fish Audio produced four WAV clips at the preset's 1.0× speed. The clips total 84.85 seconds, about 155 words per minute. All four can be reused without synthesis. |
