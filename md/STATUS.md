@@ -14,6 +14,7 @@ See [ROADMAP.md](ROADMAP.md) for the step-by-step plan and package boundaries, a
 - **Voice direction:** The script writer loads the [Fish Audio speech guide](../src/codebase_lessons/lesson_scripts/fish-audio-scriptwriter/references/narration.md) for new lessons. Saved scripts retain the performance cues. The reader API and Remotion preview show the spoken words.
 - **Narration (Steps 06–08):** The Fish Audio CLI, per-scene WAV cache and measured playback timeline are implemented.
 - **Video (Steps 09–10):** Remotion Player and MP4 export share 11 scene types, captions and six themes. The [first GPU lesson](first-generation-results.md) covers capacity and two cost calculations. The [second GPU lesson](second-generation-results.md) demonstrates one estimate in 39.81 seconds and remains the demo version.
+- **Continuous integration:** The [workflow](../.github/workflows/ci.yml) runs four independent jobs for Ruff, Python tests with branch coverage, web tests and build, and a real Remotion export. The [checks](../README.md#tests) publish the coverage report and the four-second test video for 14 days.
 - **Software Quality:** The [GPU reconstruction comparison](software-quality-gpu-reconstruction.md) reports 3/12 and 12/12 for the two lessons. Both second-experiment controls scored 10/12. The four reused inputs support regression checks. Human understanding remains unmeasured.
 - **Next up:** Connect the estimate to the SUE benchmark report. Compare full-screen designs, voice and pacing separately before scaling to three lessons. Separate input parsing from arithmetic on fresh evaluation cases.
 
@@ -32,6 +33,8 @@ See [ROADMAP.md](ROADMAP.md) for the step-by-step plan and package boundaries, a
 | Test suite | Deterministic unit and local-HTTP integration tests using temporary Git repositories and mock/fixed clients | `tests/` |
 
 ## Verified checks
+
+- The [render smoke test](../scripts/smoke_render.py) renders two synthetic scenes and checks H.264/AAC, 1280×720 at 30 fps, stream durations, distinct scene frames and the 440 Hz / 660 Hz tone order. It rejects missing audio, silence, truncated output and reversed tones.
 
 - Offline tests cover preset selection, cancellation, script reuse, changed formats and speech speed. Synthetic examples of all 11 scene types export at 720×1280 with `shorts` and 1280×720 with `microlearning`. The preview retains playback position across all six themes.
 - The three published pilot lessons load with their original text. Script tests cover scoped tag validation, literal array indexes and clean reader output. Changing a delivery cue invalidates only the affected audio cache entry.

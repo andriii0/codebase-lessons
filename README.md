@@ -135,10 +135,18 @@ Remotion downloads its headless browser on first export unless `--browser-execut
 
 ## Tests
 
+With the test dependencies installed and `npm --prefix web ci` complete, run the four [CI checks](.github/workflows/ci.yml) from the project root.
+
 ```bash
-pytest
+ruff check src tests evaluation scripts
+python -m pytest --cov --cov-report=term-missing --cov-report=html:build/coverage
 npm --prefix web test
 npm --prefix web run build
+python scripts/smoke_render.py
 ```
 
-The test suite runs deterministically against temporary Git repositories and a local mock HTTP server without calling external APIs.
+The Python tests use temporary repositories and a local mock HTTP server. The coverage check includes branches in the application and evaluation code and requires 85% overall. Open `build/coverage/index.html` to inspect missed lines and branches.
+
+The separate [render check](scripts/smoke_render.py) generates two synthetic tones and runs the CLI export. It uses Remotion's browser and media tools. The first export may download Chromium. No course, API keys or live generation are needed. The verified video is `build/smoke/lesson.mp4`.
+
+GitHub Actions retains the `python-coverage` HTML report and `remotion-smoke` MP4 as downloadable artifacts for 14 days.
