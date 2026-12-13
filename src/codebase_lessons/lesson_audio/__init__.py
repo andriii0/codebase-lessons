@@ -5,6 +5,7 @@ import io
 import json
 import struct
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.client import HTTPException, responses
 from pathlib import Path
@@ -14,9 +15,12 @@ from urllib.request import Request, build_opener
 
 from pydantic import Field
 
-from ..code_analysis.models import Record, Text
+from ..code_analysis.models import Excerpt, Record, Text
+from ..generation import DEFAULT_PRESET, LEGACY_SPEEDS, PRESETS, Preset, Theme
 from ..lesson_scripts import LessonScript
+from ..lesson_scripts.models import VisualSpec
 from ..model_client import _NoRedirect, _http_error_detail
+
 
 SETTINGS = json.loads(Path(__file__).with_name("settings.json").read_text(encoding="utf-8"))
 
@@ -35,12 +39,13 @@ class FishAudio:
         if self.model not in SETTINGS["models"]:
             raise ValueError("Unknown FISH_MODEL. Choose one of: " + ", ".join(SETTINGS["models"]))
 
-    def payload(self, text: str) -> bytes:
+    def payload(self, text: str, *, speed: float = 1.0) -> bytes:
         if not text.strip():
             raise ValueError("Narration text is empty.")
-        return json.dumps({
-            "text": text, "reference_id": self.voice_id, "format": "wav", "latency": "normal",
-        }, ensure_ascii=False).encode("utf-8")
+        data = {"text": text, "reference_id": self.voice_id, "format": "wav", "latency": "normal"}
+        if speed != 1.0:
+            data["prosody"] = {"speed": speed}
+        return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
     def synthesize(self, payload: bytes) -> bytes:
         request = Request(SETTINGS["endpoint"], data=payload, headers={
@@ -92,7 +97,10 @@ def wav_duration(data: bytes) -> float:
         raise ValueError("Invalid Fish Audio WAV.") from exc
 
 
-def write_clip(client: FishAudio, payload: bytes, output: Path, *, cache: bool = False) -> float:
+def write_clip(
+    client: FishAudio, payload: bytes, output: Path, *, cache: bool = False,
+    on_generate: Callable[[], None] | None = None,
+) -> float:
     if output.suffix.lower() != ".wav":
         raise ValueError("Audio output must have a .wav extension.")
     if output.is_dir():
@@ -106,6 +114,8 @@ def write_clip(client: FishAudio, payload: bytes, output: Path, *, cache: bool =
     with NamedTemporaryFile(dir=output.parent, delete=False) as pending:
         path = Path(pending.name)
     try:
+        if on_generate:
+            on_generate()
         data = client.synthesize(payload)
         duration = wav_duration(data)
         path.write_bytes(data)
@@ -122,29 +132,58 @@ def write_clip(client: FishAudio, payload: bytes, output: Path, *, cache: bool =
         path.unlink(missing_ok=True)
 
 
+class Visual(VisualSpec):
+    sources: list[Excerpt]
+
+
 class Cue(Record):
     scene_id: Text
     narration: Text
-    audio: Text
+    audio: Text = Field(pattern=r"^[a-f0-9]{64}\.wav$")
+    visual: Visual | None = None
     start: float = Field(ge=0)
     end: float = Field(gt=0)
 
 
 class Playback(Record):
+    theme: Theme = "graphite"
+    preset: Preset = DEFAULT_PRESET
     title: Text
     model: Text
     cues: list[Cue] = Field(min_length=1)
 
 
-def narrate_lesson(client: FishAudio, lesson: LessonScript, directory: Path) -> Playback:
+def narrate_lesson(
+    client: FishAudio, lesson: LessonScript, directory: Path, *,
+    on_generate: Callable[[int], None] | None = None,
+    on_clip: Callable[[int, float], None] | None = None,
+) -> Playback:
+    spec = PRESETS[lesson.preset]
+    legacy = lesson.format_version == 1
+    speed = LEGACY_SPEEDS[lesson.preset] if legacy else spec.speed
     cues = []
     elapsed = 0.0
-    for scene in lesson.scenes:
-        payload = client.payload(scene.narration)
+    claims = {claim.id: claim for claim in lesson.claims}
+    for index, scene in enumerate(lesson.scenes, 1):
+        payload = client.payload(scene.narration, speed=speed)
         key = hashlib.sha256(client.model.encode() + b"\0" + payload).hexdigest()
         clip = directory / f"{key}.wav"
-        duration = write_clip(client, payload, clip, cache=True)
+        duration = write_clip(
+            client, payload, clip, cache=True,
+            on_generate=(lambda i=index: on_generate(i)) if on_generate else None,
+        )
+        if on_clip:
+            on_clip(index, duration)
+        sources = []
+        if scene.visual_type == "code_trace":
+            for claim_id in scene.claim_ids:
+                for citation in claims[claim_id].citations:
+                    if citation not in sources:
+                        sources.append(citation)
+        visual = Visual(cue=scene.cue, visual_type=scene.visual_type,
+                        visible_values=scene.visible_values, sources=sources)
         cues.append(Cue(scene_id=scene.id, narration=scene.transcript, audio=clip.name,
-                        start=elapsed, end=elapsed + duration))
+                        start=elapsed, end=elapsed + duration, visual=visual))
         elapsed += duration
-    return Playback(title=lesson.title, model=client.model, cues=cues)
+    return Playback(title=lesson.title, model=client.model, cues=cues, preset=lesson.preset,
+                    theme="graphite" if legacy else spec.theme)

@@ -9,7 +9,12 @@ from urllib.error import HTTPError
 import pytest
 
 from codebase_lessons.cli import main
-from codebase_lessons.lesson_audio import SETTINGS, Playback
+from codebase_lessons.lesson_audio import SETTINGS, Playback, Visual
+
+
+def test_playback_rejects_prediction_without_answer():
+    with pytest.raises(ValueError, match="prediction expects"):
+        Visual(cue="Decision", visual_type="prediction", visible_values=["Will it fit?"], sources=[])
 
 
 def wav(seconds=1):
@@ -143,6 +148,16 @@ def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch):
     first = Playback.model_validate_json(manifest.read_bytes())
     assert [(cue.start, cue.end) for cue in first.cues] == [(0, 1.25), (1.25, 3.25)]
     assert b"test-secret" not in manifest.read_bytes()
+    trace = first.cues[0].visual
+    assert trace.cue == "red" and trace.visible_values == ["red"]
+    assert trace.sources[0].excerpt == "red, blue"
+    script["scenes"][1].update(visual_type="formula", visible_values=["2 + 3 → 5"])
+    Path("script.json").write_text(json.dumps(script))
+    assert main(args) == 0
+    assert send.call_count == 3
+    formula = Playback.model_validate_json(manifest.read_bytes()).cues[1].visual
+    assert formula.visual_type == "formula" and formula.sources == []
+    assert formula.visible_values == ["2 + 3 → 5"]
     (directory / first.cues[0].audio).write_bytes(b"corrupt")
     send.side_effect = lambda *a, **kw: BytesIO(wav())
     assert main(args) == 0
@@ -165,3 +180,23 @@ def test_lesson_resume_timeline_and_cache_keys(send, monkeypatch):
     assert main(args) == 0
     assert send.call_count == 9
     assert send.call_args.args[0].get_header("Model") == other
+    assert first.preset == "microlearning"
+    assert "prosody" not in json.loads(send.call_args.args[0].data)
+    assert first.theme == "graphite"
+    script["format_version"] = 2
+    for preset, speed, theme in [
+        ("shorts", 1.5, "playful"), ("microlearning", 1.25, "paper"),
+        ("deep-dive", 1.15, "neon"), ("beginner", 1.0, "pastel"),
+    ]:
+        script["preset"] = preset
+        Path("script.json").write_text(json.dumps(script))
+        send.reset_mock()
+        assert main(args) == 0
+        assert main(args) == 0
+        if speed == 1.0:
+            send.assert_not_called()  # Same text, voice, model and speed as the legacy clips.
+        else:
+            assert send.call_count == 2
+            assert json.loads(send.call_args.args[0].data)["prosody"] == {"speed": speed}
+        playback = Playback.model_validate_json(manifest.read_bytes())
+        assert (playback.preset, playback.theme) == (preset, theme)
